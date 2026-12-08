@@ -14,7 +14,7 @@ from .maintenance import is_owner
 from .model_budget import ModelBudget
 
 
-TARGETS = {'luna':('openai','gpt-6-luna'), 'flash':('deepseek','deepseek-flash')}
+TARGETS = {'sol':('openai','gpt-6.2-sol'), 'luna':('openai','gpt-6-luna'), 'flash':('deepseek','deepseek-flash')}
 
 
 class ModelSelection:
@@ -67,7 +67,8 @@ class ModelSelection:
                 raise ValueError('连接测试没有返回完整文字。')
         else:
             response = await candidate.response(usage_kind='model_check',model=config.model,
-                instructions='Reply with OK only.',input='OK',max_output_tokens=32,reasoning={'effort':'none'})
+                instructions='Reply with OK only.',input='OK',max_output_tokens=512,
+                reasoning={'effort':'low' if config.model == 'gpt-6.2-sol' else 'none'})
             if response.status != 'completed' or not response.output_text:
                 raise ValueError('连接测试没有返回完整文字。')
         self.chat.budget.record(response,config.model,'model_check')
@@ -80,7 +81,7 @@ class ModelSelection:
 
     async def select(self, selection, thinking=None):
         if selection not in self.profiles:
-            raise ValueError('请选择 Luna 或 DeepSeek Flash。')
+            raise ValueError('请选择 Sol、Luna 或 DeepSeek Flash。')
         if thinking is not None and not isinstance(thinking,bool):
             raise ValueError('思考设置必须选择开启或关闭。')
         async with self.lock:
@@ -94,6 +95,7 @@ class ModelSelection:
                 await asyncio.to_thread(self.save,selection,target_thinking)
                 return '已经在使用这个模型。\n'+self.status()
             candidate = ChatModel(config)
+            candidate.spend = self.chat.spend
             candidate.deepseek_thinking=target_thinking
             candidate.deepseek_effort=self.chat.deepseek_effort
             # A failed target's quota must not pause the still-working current model.
@@ -117,8 +119,8 @@ class ModelControls(commands.Cog):
 
     @app_commands.command(name='切换模型',description='所有者切换全机器人聊天模型；不填查看状态，切换前会做一次小额连接测试。')
     @app_commands.rename(model='模型',thinking='思考')
-    @app_commands.describe(model='选择GPT-6 Luna或DeepSeek Flash；不填只查看当前模型。',thinking='仅DeepSeek；不选模型会切至Flash。开启会增加等待和用量。')
-    @app_commands.choices(model=[app_commands.Choice(name='GPT-6 Luna',value='luna'),app_commands.Choice(name='DeepSeek Flash',value='flash')])
+    @app_commands.describe(model='选择GPT-6.2 Sol、GPT-6 Luna或DeepSeek Flash；不填查看状态。',thinking='仅DeepSeek；不选模型会切至Flash。开启会增加等待和用量。')
+    @app_commands.choices(model=[app_commands.Choice(name='GPT-6.2 Sol',value='sol'),app_commands.Choice(name='GPT-6 Luna',value='luna'),app_commands.Choice(name='DeepSeek Flash',value='flash')])
     async def switch(self, interaction:discord.Interaction, model:str|None=None,thinking:bool|None=None):
         if not is_owner(interaction.user.id):
             await interaction.response.send_message('只有配置的Klee所有者可以切换模型。',ephemeral=True)

@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .chat_model import ChatModel, IncompleteReply
-from .model_budget import BASIC_MESSAGE
+from .model_budget import BASIC_MESSAGE, BasicModeError
 from .diagnostics import DiagnosticStore, explanation, scrub
 from .persona_modes import EVIL_STYLE, MOTHERLY_STYLE, called_mom
 
@@ -45,7 +45,7 @@ class KleeAI:
         self.diagnostics = DiagnosticStore.from_env()
         self._web_search_requested = os.getenv("KLEE_WEB_SEARCH", "true").strip().lower() in {"1", "true", "yes", "on"}
         self.api_key = os.getenv("OPENAI_API_KEY")
-        self.model = os.getenv("OPENAI_MODEL", "gpt-5.6-luna")
+        self.model = os.getenv("OPENAI_MODEL", "gpt-6.2-sol")
         self.image_model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1.5")
         self.image_size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
         self.timeout = float(os.getenv("OPENAI_TIMEOUT", "60"))
@@ -183,9 +183,13 @@ class KleeAI:
                 persona += MOTHERLY_STYLE
             text = await self.chat_model.generate(
                 instructions=persona + '\n当前这条回复是普通聊天模式，没有在这条回复中执行群管理工具。Klee 已接入管理员任务执行模块，管理员明确委派时可以管理频道、禁言、安排活动和播放音乐。不得声称已经执行这些操作，也不要笼统声称 Klee 没有工具或不能加入语音。具体失败原因、权限和语音状态必须根据真实执行结果；缺少结果时直接说明暂时无法确认，不要猜测。', text=text_prompt,
-                image_urls=image_urls, max_tokens=2400 if self.chat_model.config.provider == 'openai' else 900,
+                image_urls=image_urls, max_tokens=max(256, min(8192, int(os.getenv(
+                    'KLEE_CHAT_MAX_OUTPUT_TOKENS' if self.chat_model.config.provider == 'openai' else 'KLEE_DEEPSEEK_MAX_OUTPUT_TOKENS',
+                    '3200' if self.chat_model.config.provider == 'openai' else '1200')))),
                 web_search=self.web_search,
             )
+        except BasicModeError as exc:
+            return str(exc)
         except Exception as exc:
             if self.chat_model.budget.state()[0]:
                 return BASIC_MESSAGE

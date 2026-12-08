@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 from bot.chat_model import ChatConfig, ChatModel
 from bot.web_sources import discord_answer
+from tests.spend_fixture import setUpModule, tearDownModule
 
 
 def response(text, annotations=()):
@@ -66,7 +67,7 @@ class WebSearchTests(unittest.IsolatedAsyncioTestCase):
             ai.chat_model._client = NS(responses=NS(create=create))
             await ai.reply(user_name='Alice', message='解释这道题')
             self.assertEqual(create.call_args.kwargs['reasoning'], {'effort': 'low'})
-            self.assertEqual(create.call_args.kwargs['max_output_tokens'], 2400)
+            self.assertEqual(create.call_args.kwargs['max_output_tokens'], 3200)
 
     async def test_incomplete_search_answer_is_not_reported_as_verified(self):
         model = ChatModel(ChatConfig("openai", "key", "existing", None, 60))

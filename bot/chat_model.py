@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from dataclasses import dataclass
 from urllib.parse import urlparse
 from .model_budget import ModelBudget
+from .spend_guard import SpendGuard
 
 
 class IncompleteReply(RuntimeError):
@@ -33,9 +34,11 @@ class ChatConfig:
             raise ValueError("CHAT_PROVIDER must be openai or deepseek")
         deepseek = provider == "deepseek"
         prefix = "DEEPSEEK" if deepseek else "OPENAI"
-        key = os.getenv("CHAT_API_KEY") or os.getenv(f"{prefix}_API_KEY", "")
-        model = os.getenv("CHAT_MODEL") or ("deepseek-flash" if deepseek else os.getenv("OPENAI_MODEL", "gpt-6-luna"))
-        base = os.getenv("CHAT_BASE_URL") or ("https://api.deepseek.com" if deepseek else os.getenv("OPENAI_BASE_URL"))
+        key = os.getenv("CHAT_API_KEY") or (os.getenv('OPENAI_CHAT_API_KEY') if not deepseek else None) or os.getenv(f"{prefix}_API_KEY", "")
+        model = os.getenv("CHAT_MODEL") or ("deepseek-flash" if deepseek else os.getenv("OPENAI_MODEL", "gpt-6.2-sol"))
+        provider_base = (os.getenv('DEEPSEEK_BASE_URL') or 'https://api.deepseek.com') if deepseek else (
+            os.getenv('OPENAI_CHAT_BASE_URL') or os.getenv('OPENAI_BASE_URL'))
+        base = os.getenv('CHAT_BASE_URL') or provider_base
         if base:
             base = base.strip().rstrip("/") or None
         if base:
@@ -54,6 +57,7 @@ class ChatModel:
         effort=os.getenv('DEEPSEEK_REASONING_EFFORT','low').strip().lower()
         self.deepseek_effort = effort if effort in {'low','high','max'} else 'low'
         self.budget = ModelBudget.from_env()
+        self.spend = SpendGuard.from_env()
 
     def snapshot(self):
         """Pin a backend for one request or an entire tool conversation."""
@@ -61,6 +65,7 @@ class ChatModel:
         pinned.config = self.config
         pinned._client = self._get_client() if self.config.api_key else None
         pinned.budget = self.budget
+        pinned.spend = self.spend
         pinned._root = self._root
         pinned.deepseek_thinking = self.deepseek_thinking
         pinned.deepseek_effort = self.deepseek_effort
@@ -86,6 +91,7 @@ class ChatModel:
 
     async def response(self, *, usage_kind='other', **kwargs):
         self.budget.before_request()
+        reservation = self.spend.reserve(kwargs)
         try:
             response = await self._get_client().responses.create(**kwargs)
         except Exception as exc:
@@ -93,10 +99,12 @@ class ChatModel:
                 self.budget.failed(exc)
             raise
         self.budget.record(response, kwargs.get('model', self.config.model), usage_kind)
+        self.spend.settle(reservation, response)
         return response
 
     async def completion(self, *, usage_kind='other', **kwargs):
         self.budget.before_request()
+        reservation = self.spend.reserve(kwargs)
         try:
             response = await self._get_client().chat.completions.create(**kwargs)
         except Exception as exc:
@@ -104,6 +112,7 @@ class ChatModel:
                 self.budget.failed(exc)
             raise
         self.budget.record(response, kwargs.get('model', self.config.model), usage_kind)
+        self.spend.settle(reservation, response)
         return response
 
     def _get_client(self):
