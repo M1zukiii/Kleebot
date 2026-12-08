@@ -11,6 +11,7 @@ from bot.chat_model import ChatConfig, ChatModel
 from bot.mention_router import local_music_request
 from bot.model_budget import ModelBudget
 from bot.guild_agent import GuildAgent
+from tests.spend_fixture import setUpModule, tearDownModule
 
 
 class CostTests(unittest.IsolatedAsyncioTestCase):

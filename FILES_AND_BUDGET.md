@@ -45,3 +45,68 @@
 数据存于KLEE_DATA_DIR/model_usage.sqlite3。恢复完整模式后，费用依账户实际结算。
 
 官方额度错误参考：https://developers.openai.com/api/docs/guides/spend-limits
+
+## $75 OpenAI 额度下的保守升级方案
+
+本次检查基于 main 的 `3189a911012face4243e9c6ff9ca748a5b8fcfb5`，不是线上运行环境的配置快照。用户确认额度来自 OpenAI 官方；有效期、模型适用范围和现有余额仍需在账户中确认。额度不适用于 DeepSeek 或 NovelAI。
+
+原有限制与调整：
+
+| 项目 | 原实现 | 调整后默认 |
+| --- | --- | --- |
+| OpenAI 模型 | 代码 GPT-6 Luna，环境示例 GPT-5.6 Luna | GPT-6.2 Sol，可回退 Luna |
+| 普通聊天输出 | OpenAI 2400 / DeepSeek 900 tokens | 3200 / 1200，可配置，最高 8192 |
+| 近期上下文 | 6 条 / 900 字符 | 8 条 / 1400 字符 |
+| 看图 | 每服务器每用户每天 3 次，UTC 09:00 重置 | 5 次，同一重置规则 |
+| 绘图 | 每服务器每用户每天 0 次 | 仍为 0，生成费用不在文本预算中 |
+| 文本次数、冷却 | 无通用每日聊天次数上限、无通用用户聊天冷却；同频道串行处理 | 保留；增加全机器人本地美元估算预算 |
+| 全局预算 | 统计 tokens，平台明确报额度耗尽后停用 | 保留，并新增每日 $1.50、累计 $60 预估保护 |
+
+防刷屏、故意耗尽 token 的检测、管理 agent 的 8 步上限、单条搜索 2 次上限保持有效。不要把输出 tokens、聊天上下文字符数、看图次数与平台账户额度混为一谈。输出上限包含推理 tokens，不能保证全部用于可见文字。
+
+### 部署配置
+
+保留现有密钥，在部署环境中更新以下非敏感配置；不要把实际 `.env` 提交到 Git：
+
+```dotenv
+CHAT_PROVIDER=openai
+OPENAI_MODEL=gpt-6.2-sol
+CHAT_MODEL=
+KLEE_DATA_DIR=./data
+KLEE_AI_DAILY_USD=1.50
+KLEE_AI_TOTAL_USD=60
+KLEE_AI_INPUT_USD_PER_MILLION=2
+KLEE_AI_OUTPUT_USD_PER_MILLION=10
+KLEE_AI_SEARCH_USD=0.01
+KLEE_CHAT_MAX_OUTPUT_TOKENS=3200
+KLEE_DEEPSEEK_MAX_OUTPUT_TOKENS=1200
+KLEE_CONTEXT_MESSAGES=8
+KLEE_CONTEXT_CHARS=1400
+KLEE_VISION_DAILY_LIMIT=5
+KLEE_IMAGE_DAILY_LIMIT=0
+KLEE_WEB_MAX_CALLS=2
+```
+
+Docker 使用 `/app/data` 持久卷；本机使用现有数据目录的绝对路径或 `./data`。预算库位于该目录的 `ai_spend.sqlite3`，不得在升级、重启、切换模型时删除或更换，否则会开始新的累计账。已有用量不自动追溯导入这张新账：如 $75 已部分消耗或供其他应用共用，应先降低总预算。每日按 UTC 00:00 重新计算，累计预算不按月自动重置。
+
+`CHAT_MODEL` 优先于 `OPENAI_MODEL`；此前保存的 `model_selection.json` 又会在启动时恢复选中的模型。因此现有部署升级后，所有者应使用 `/切换模型 模型:GPT-6.2 Sol` 验证并保存选择，随后用 `/切换模型` 与 `/额度状态` 查看状态。切换会产生一次小额真实 API 测试；Sol 使用 low 推理与 512 输出上限，避免其不支持 none 的错误。失败保留当前模型。回退用 `/切换模型 模型:GPT-6 Luna`。应用重启后同步 Discord 命令；全局命令可能延迟显示，已配置 GUILD_ID 的服务器同步更快。
+
+OpenAI 聊天密钥优先级为 `CHAT_API_KEY` → `OPENAI_CHAT_API_KEY` → `OPENAI_API_KEY`；Base URL 为 `CHAT_BASE_URL` → `OPENAI_CHAT_BASE_URL` → `OPENAI_BASE_URL`。DeepSeek 为 `CHAT_API_KEY` → `DEEPSEEK_API_KEY`，地址为 `CHAT_BASE_URL` → `DEEPSEEK_BASE_URL` → 官方地址。通用 CHAT_* 只用于初始提供商；切换到另一提供商需其专用密钥，避免串用凭据。官方 OpenAI 直连应清空不需要的代理地址。
+
+### 成本假设与保护范围
+
+2026-12-08 官方 GPT-6.2 Sol 标准短上下文价格为输入 $2、输出 $10 / 百万 tokens。4,000 输入 + 1,000 输出约 $0.018 / 次，50 次约 $0.90；搜索、看图、分类、记忆、agent 多轮和文件生成额外消耗预算。这不是 $75 能完成的固定聊天次数承诺。每日 $1.50 × 40 天 = $60，至少预留 $15；有效期未知，先观察数日实际账单，不按余额主动增加调用。
+
+每次模型调用先以 UTF-8 输入字节数、输出上限、远程图片和搜索余量预留费用，SQLite 事务使并发请求与共库进程不能重复占用同一预算。收到完整 usage 后按配置单价结算；缓存输入按全价估算，推理输出已包含在输出中。失败、取消、无 usage、DeepSeek 独立搜索请求保留预留额，防止失败重试成为免费通道；因此可能比实际账单提前停用。不会自动重试或清除未结算预留。
+
+输入请求序列化后最多 96,000 UTF-8 字节，单次输出最多 8192 tokens；超限本地拒绝，不发送 API。模型切换验证与所有文字功能共用累计预算。`/恢复完整` 只解除基础模式，不清空费用账，不绕过预算。预算阻止的是新的请求，已发出的调用仍会完成。
+
+这是本地成本估算与预留机制，不是提供商账单硬限额：图片 token 计算、搜索内容、未知失败用量和价格变更可能与假设不符。默认单价针对 Sol 标准短上下文；更贵模型、代理、加速层或单价上涨时必须调整费用参数。DeepSeek 使用同一估算池以保守约束切换，但实际由 DeepSeek 单独收费，不抵扣这笔 OpenAI 额度。图片生成、NovelAI、维护开发任务和其他应用的账户支出不在此预算中。没有修改平台账单、组织限额或自动充值设置。
+
+官方参考：[Sol 模型及价格](https://developers.openai.com/api/docs/models/gpt-6.2-sol)、[API 价格](https://developers.openai.com/api/docs/pricing)、[DeepSeek 独立计价](https://api-docs.deepseek.com/quick_start/pricing/)。
+
+### 验证
+
+新增离线测试覆盖并发预留、重启保留、每日与累计预算、失败保留费用、超限不调用 API、非法配置、Sol 推理参数、密钥隔离和切换存储不含密钥。现有 API 模拟测试使用临时预算文件，不污染部署数据。
+
+运行 `python -m compileall -q bot tests scripts` 和 `python -m unittest discover -s tests -v`。本次没有使用真实密钥、调用收费模型或更改线上环境；真实模型权限与实际账单需要部署后的上述小额连接测试验证。

@@ -115,11 +115,11 @@ NEGATIVE_PROMPT_CHOICES = [
 ]
 conversations = ConversationService(klee_ai, ConversationStore(
     DATA_DIR / "conversations.sqlite3",
-    max_messages=int(os.getenv("KLEE_CONTEXT_MESSAGES", "6")),
-    max_chars=int(os.getenv("KLEE_CONTEXT_CHARS", "900")),
+    max_messages=int(os.getenv("KLEE_CONTEXT_MESSAGES", "8")),
+    max_chars=int(os.getenv("KLEE_CONTEXT_CHARS", "1400")),
 ), memory=FactMemory(DATA_DIR / "conversations.sqlite3", klee_ai.chat_model))
 KLEE_VIDEO_METADATA_LIMIT = int(os.getenv("KLEE_VIDEO_METADATA_LIMIT", "2"))
-KLEE_VISION_DAILY_LIMIT = int(os.getenv("KLEE_VISION_DAILY_LIMIT", "3"))
+KLEE_VISION_DAILY_LIMIT = int(os.getenv("KLEE_VISION_DAILY_LIMIT", "5"))
 KLEE_IMAGE_DAILY_LIMIT = int(os.getenv("KLEE_IMAGE_DAILY_LIMIT", "0"))
 PLAYLIST_LIMIT = int(os.getenv("PLAYLIST_LIMIT", "50"))
 VISION_LIMIT_MESSAGE = "荣誉骑士今天让 Klee 看太多图片啦，Klee 的眼睛要变成蹦蹦炸弹了... 明天再来吧！"
@@ -1598,7 +1598,7 @@ async def run_bot():
     spam_guard = SpamGuard(bot, DATA_DIR)
     await bot.add_cog(spam_guard)
     await bot.add_cog(Moderation(bot))
-    await bot.add_cog(BudgetControls(klee_ai.chat_model.budget))
+    await bot.add_cog(BudgetControls(klee_ai.chat_model.budget, klee_ai.chat_model.spend))
     await bot.add_cog(MathCommands())
     await bot.add_cog(FileCommands(file_service, conversations))
     autonomy = GuildAgent(bot, klee_ai.chat_model, DATA_DIR, player_factory=get_player)

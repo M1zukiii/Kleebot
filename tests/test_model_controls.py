@@ -12,6 +12,7 @@ from bot.chat_model import ChatConfig, ChatModel, IncompleteReply
 from bot.klee_ai import KleeAI
 from bot.model_budget import ModelBudget
 from bot.model_controls import ModelSelection, ModelControls
+from tests.spend_fixture import setUpModule, tearDownModule
 
 
 class ModelControlTests(unittest.IsolatedAsyncioTestCase):

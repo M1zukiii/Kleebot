@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, Mock
 from bot.file_service import FileService, build_artifact, extract_document, requested_format, safe_filename, MAX_BYTES
 from bot.model_budget import ModelBudget, BasicModeError
 from bot.chat_model import ChatModel, ChatConfig
+from tests.spend_fixture import setUpModule, tearDownModule
 
 
 class FileTests(unittest.IsolatedAsyncioTestCase):

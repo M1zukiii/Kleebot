@@ -8,6 +8,7 @@ import httpx
 from bot.chat_model import ChatConfig,ChatModel
 from bot.deepseek_search import DeepSeekSearch,safe_query,source_url
 from bot.model_budget import ModelBudget
+from tests.spend_fixture import setUpModule, tearDownModule
 
 
 def answer(text='回答',query=None):

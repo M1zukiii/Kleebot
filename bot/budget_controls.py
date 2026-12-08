@@ -5,8 +5,9 @@ from .maintenance import is_owner
 
 
 class BudgetControls(commands.Cog):
-    def __init__(self, budget):
+    def __init__(self, budget, spend=None):
         self.budget = budget
+        self.spend = spend
 
     async def reply(self, ctx, text):
         await ctx.send(text, ephemeral=bool(ctx.interaction), allowed_mentions=discord.AllowedMentions.none())
@@ -20,7 +21,7 @@ class BudgetControls(commands.Cog):
     @commands.hybrid_command(name='额度状态', description='查看 Klee 模式和今日模型 token、搜索用量（仅所有者）。')
     async def status(self, ctx):
         if await self.owner(ctx):
-            await self.reply(ctx, self.budget.summary())
+            await self.reply(ctx, self.budget.summary() + ('\n' + self.spend.summary() if self.spend else ''))
 
     @commands.hybrid_command(name='基础模式', description='暂停 AI 调用，保留手动指令和本地文件处理（仅所有者）。')
     async def basic(self, ctx):

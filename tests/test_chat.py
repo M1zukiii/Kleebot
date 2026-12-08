@@ -8,12 +8,13 @@ from unittest.mock import AsyncMock, patch
 
 from bot.chat_model import ChatConfig, ChatModel
 from bot.conversation import ConversationStore, ConversationService
+from tests.spend_fixture import setUpModule, tearDownModule
 
 
 class ConfigTests(unittest.TestCase):
-    def test_openai_default_is_gpt_6_luna(self):
+    def test_openai_default_is_gpt_6_2_sol(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(ChatConfig.from_env().model,'gpt-6-luna')
+            self.assertEqual(ChatConfig.from_env().model,'gpt-6.2-sol')
 
     def test_legacy_openai_and_provider_isolation(self):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "old-key", "OPENAI_MODEL": "old-model"}, clear=True):

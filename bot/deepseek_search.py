@@ -70,6 +70,7 @@ class DeepSeekSearch:
 
     async def lookup(self, query):
         self.chat.budget.before_request()
+        self.chat.spend.reserve(search=True)
         base=(self.chat.config.base_url or 'https://api.deepseek.com').rstrip('/')
         endpoint=base+('/tools/search' if base.endswith('/v1') else '/v1/tools/search')
         async with httpx.AsyncClient(timeout=httpx.Timeout(20,connect=5),follow_redirects=False) as client:
