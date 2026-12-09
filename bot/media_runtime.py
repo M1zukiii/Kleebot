@@ -34,5 +34,7 @@ def source_error_message(error, *, bilibili=False):
     if any(value in text for value in ('timed out', 'timeout', 'temporary failure in name resolution', 'name or service not known', 'getaddrinfo failed', 'certificate verify failed', 'unable to connect')):
         return '连接音乐来源失败或超时，没有加入播放队列。请管理者检查部署网络、DNS与证书。'
     if '403' in text or 'forbidden' in text:
+        if bilibili:
+            return 'B站音频来源拒绝访问（HTTP 403），本次没有加入队列。请查看新诊断；这是来源访问失败，不是语音音量问题。'
         return '音乐来源拒绝访问（HTTP 403），没有加入播放队列。请管理者查看诊断并检查解析依赖与来源访问限制。'
     return '音乐来源暂时无法解析，没有加入播放队列。具体原因已记录，请管理者用诊断编号查看。'

@@ -59,6 +59,7 @@ class MediaRuntimeTests(unittest.TestCase):
             with self.subTest(error=error):
                 self.assertIn(expected,explanation(DownloadError(error)))
         self.assertIn('B站',source_error_message(DownloadError('HTTP Error 412'),bilibili=True))
+        self.assertIn('B站音频来源',explanation(DownloadError('B站音频下载阶段失败：HTTP Error 403')))
 
     def test_wrapped_source_cause_is_preserved_and_sensitive_headers_urls_redacted(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,4 +1,5 @@
 import asyncio
+import audioop
 import os
 import random
 import shutil
@@ -38,6 +39,34 @@ def ffmpeg_executable():
         return imageio_ffmpeg.get_ffmpeg_exe()
     except (ImportError, RuntimeError) as exc:
         raise RuntimeError("本机缺少 FFmpeg 播放组件，请安装音乐依赖。") from exc
+
+
+class PlaybackAudio(discord.PCMVolumeTransformer):
+    """Measure the local PCM signal after volume adjustment."""
+
+    def __init__(self, source, volume):
+        super().__init__(source, volume)
+        self.last_frame_at = None
+        self.last_signal_at = None
+
+    def read(self):
+        frame = super().read()
+        if frame:
+            now = time.monotonic()
+            if audioop.rms(frame, 2) >= 32:  # Approximately -60 dBFS.
+                self.last_signal_at = now
+            self.last_frame_at = now
+        return frame
+
+    def signal_status(self):
+        now = time.monotonic()
+        if self.last_frame_at is None:
+            return '正在等候首个音频帧'
+        if now - self.last_frame_at > 2:
+            return '超过两秒未读到新音频帧'
+        if self.last_signal_at is None or now - self.last_signal_at > 2:
+            return '近期音频帧接近静音'
+        return '近期检测到音频信号'
 
 
 @dataclass
@@ -137,7 +166,7 @@ class GuildPlayer:
             before_options=before_options,
             options=self._ffmpeg_options(),
         )
-        audio = discord.PCMVolumeTransformer(source, volume=self.volume)
+        audio = PlaybackAudio(source, volume=self.volume)
 
         def after(error: Exception | None) -> None:
             asyncio.run_coroutine_threadsafe(self._finished(voice_client, played_track, generation, error), self.bot.loop)
@@ -270,6 +299,21 @@ class GuildPlayer:
         lines.append(f"Volume: {round(self.volume * 100)}%")
         lines.append(f"Filter: {self.audio_filter}")
         lines.append(f"Repeat: {self.repeat_mode}")
+        guild = self.bot.get_guild(self.guild_id)
+        voice = guild.voice_client if guild else None
+        if voice and self.current:
+            state = guild.me.voice if guild.me else None
+            if state and state.mute:
+                lines.append("频道状态：Klee 已被服务器静音")
+            if state and state.suppress:
+                lines.append("频道状态：Klee 在舞台听众席")
+            if voice.channel and guild.me and not voice.channel.permissions_for(guild.me).speak:
+                lines.append("频道权限：Klee 缺少发言权限")
+            source = voice.source
+            if voice.is_paused():
+                lines.append("本机音频：已暂停")
+            elif isinstance(source, PlaybackAudio):
+                lines.append("本机音频：" + source.signal_status())
         return "\n".join(lines)
 
     def queue_text(self) -> str:

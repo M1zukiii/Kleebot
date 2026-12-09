@@ -177,7 +177,12 @@ class Resolver:
             raise ResolutionError("视频没有返回可播放的音频地址。")
 
         if self._should_download_before_playback(data):
-            return self._download_media_sync(target, original_query, requester, options)
+            # A search has already selected a concrete video. Do not run the
+            # search again during download and potentially choose another result.
+            download_target = data.get('webpage_url') or target
+            if re.match(r'^(?:bili|yt)search\d*:', download_target):
+                raise ResolutionError('搜索结果缺少具体视频链接，未重复搜索或加入播放队列。请提供具体视频链接。')
+            return self._download_media_sync(download_target, original_query, requester, options)
 
         return Track(
             title=data.get("title") or "Untitled",
@@ -260,7 +265,12 @@ class Resolver:
 
         with yt_dlp.YoutubeDL(media_options(download_options)) as ydl:
             install_bilibili_compat(ydl)
-            data = ydl.extract_info(target, download=True)
+            try:
+                data = ydl.extract_info(target, download=True)
+            except DownloadError as exc:
+                host = (urlparse(target).hostname or '').lower()
+                source = 'B站' if host == 'b23.tv' or host == 'bilibili.com' or host.endswith('.bilibili.com') or target.startswith('bilisearch') else '音乐来源'
+                raise DownloadError(source+'音频下载阶段失败：'+str(exc)) from exc
 
         if data is None:
             raise RuntimeError("No result found.")
