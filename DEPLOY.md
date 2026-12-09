@@ -227,3 +227,22 @@ playback or source access on the deployment host. Docker build was not run local
 because Docker is unavailable. After deployment test `/播放` with a song name and
 the natural-language equivalent; if it still fails, inspect the **new** incident ID
 using `/诊断` to identify the underlying source error rather than repeatedly retrying.
+
+### Bilibili result pinning
+
+When resolving a song-name search, the download now uses the concrete video page
+already selected (including a Bilibili `p` part), rather than issuing the search a
+second time. Missing concrete links fail before queue insertion. Bilibili download
+failures retain platform and phase information in the diagnostic cause; a Bilibili
+403 is identified as a source-access failure instead of a voice-volume problem.
+
+The supplied public `BV18X4y1N7Yh` was checked without cookies: metadata resolution
+succeeded, and an HTTP range request returned 206 with one byte readable. No full
+media file was downloaded. This confirms access on the development host only;
+it does not establish that the deployment network has the same CDN access. Some
+other songs playing successfully also does not rule out a separate Bilibili source
+failure. This patch does not claim to bypass or universally fix CDN 403 responses.
+
+After deployment, compare `/播放` with the concrete Bilibili video link against a
+Bilibili song-name search. If both still fail, inspect a new diagnostic for the
+audio-download phase; do not keep changing Discord volume to fix a source HTTP error.
