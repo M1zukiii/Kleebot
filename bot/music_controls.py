@@ -8,6 +8,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+from .player import voice_encryption_ready
+
 
 class MusicPanel(discord.ui.View):
     def __init__(self, service):
@@ -161,6 +163,8 @@ class MusicControls(commands.Cog):
         guild = self.bot.get_guild(player.guild_id)
         vc = guild.voice_client if guild else None
         state = '未连接语音' if not vc else '已暂停' if vc.is_paused() else '正在播放' if vc.is_playing() else '等待点歌'
+        if player.encryption_wait_since is not None and player.queue:
+            state = '等待语音加密，曲目仍在队列'
         embed = discord.Embed(title='🎵 Klee 音乐面板', description=state, colour=0xf29b45)
         if player.current:
             embed.add_field(name='歌曲', value=discord.utils.escape_markdown(player.current.title)[:256] or '未命名', inline=False)
@@ -216,6 +220,10 @@ class MusicControls(commands.Cog):
         async with player.lock:
             vc = guild.voice_client
             if vc is None:
+                if (player.encryption_wait_since is not None
+                        and now - player.encryption_wait_since >= 300
+                        and str(guild.id) not in self.stay):
+                    player.clear()
                 player.idle_since = player.alone_since = None
                 target = self.stay.get(str(guild.id))
                 if target is not None and now >= self.retry_at.get(guild.id, 0):
@@ -229,6 +237,19 @@ class MusicControls(commands.Cog):
             voice = getattr(getattr(guild, 'me', None), 'voice', None)
             if voice is not None and not voice.self_deaf:
                 await guild.change_voice_state(channel=vc.channel, self_deaf=True)
+            if player.encryption_wait_since is not None and player.queue and vc.is_connected():
+                channel = vc.channel
+                if voice_encryption_ready(vc) is True:
+                    await player._play_next(vc)
+                elif (not player.encryption_rejoin_tried and now - player.encryption_wait_since >= 15
+                      and channel and any(not member.bot for member in channel.members)):
+                    player.encryption_rejoin_tried = True
+                    await vc.disconnect(force=True)
+                    if player.queue and player.encryption_wait_since is not None:
+                        fresh = await channel.connect(self_deaf=True, timeout=15, reconnect=False)
+                        if player.queue and player.encryption_wait_since is not None and voice_encryption_ready(fresh) is True:
+                            await player._play_next(fresh)
+                    return
             if str(guild.id) in self.stay:
                 if self.stay[str(guild.id)] != vc.channel.id:
                     self.set_stay(guild.id, vc.channel.id)
@@ -238,7 +259,7 @@ class MusicControls(commands.Cog):
                 player.alone_since = None
             elif player.alone_since is None:
                 player.alone_since = now
-            inactive = vc.is_paused() or (not vc.is_playing() and not player.queue)
+            inactive = vc.is_paused() or (not vc.is_playing() and (not player.queue or player.encryption_wait_since is not None))
             if not inactive:
                 player.idle_since = None
             elif player.idle_since is None:

@@ -6,6 +6,7 @@ import shutil
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version
 
 import discord
 
@@ -25,6 +26,16 @@ DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 )
+
+
+def voice_encryption_ready(voice):
+    # discord.py 2.7 uses can_encrypt when preparing outgoing Opus packets.
+    state = getattr(voice, "_connection", None)
+    if getattr(state, "dave_protocol_version", 0):
+        ready = getattr(state, "can_encrypt", None)
+        if isinstance(ready, bool):
+            return ready
+    return None
 
 
 def ffmpeg_executable():
@@ -86,6 +97,8 @@ class GuildPlayer:
     alone_since: float | None = None
     panel_message: object = None
     panel_state: str = ''
+    encryption_wait_since: float | None = None
+    encryption_rejoin_tried: bool = False
 
     async def publish_panel(self, interaction):
         service = getattr(self.bot, 'get_cog', lambda _: None)('MusicControls')
@@ -140,6 +153,8 @@ class GuildPlayer:
             self.alone_since = None
         if voice_client.channel != voice_state.channel:
             await voice_client.move_to(voice_state.channel)
+            self.encryption_wait_since = None
+            self.encryption_rejoin_tried = False
         await interaction.guild.change_voice_state(channel=voice_state.channel, self_deaf=True)
         return voice_client
 
@@ -150,8 +165,15 @@ class GuildPlayer:
                 await self._play_next(voice_client)
 
     async def _play_next(self, voice_client: discord.VoiceClient) -> None:
+        self.current = None
+        ready = voice_encryption_ready(voice_client)
+        if self.queue and (ready is False or (self.encryption_wait_since is not None and ready is not True)):
+            if self.encryption_wait_since is None:
+                self.encryption_wait_since = time.monotonic()
+            return
+        self.encryption_wait_since = None
+        self.encryption_rejoin_tried = False
         if not self.queue:
-            self.current = None
             self.idle_since = time.monotonic()
             return
 
@@ -159,22 +181,23 @@ class GuildPlayer:
         self.current = self.queue.popleft()
         played_track = self.current
         generation = self.generation
-        before_options = self._ffmpeg_before_options(played_track)
-        source = discord.FFmpegPCMAudio(
-            played_track.stream_url,
-            executable=ffmpeg_executable(),
-            before_options=before_options,
-            options=self._ffmpeg_options(),
-        )
-        audio = PlaybackAudio(source, volume=self.volume)
 
         def after(error: Exception | None) -> None:
             asyncio.run_coroutine_threadsafe(self._finished(voice_client, played_track, generation, error), self.bot.loop)
 
+        source = None
         try:
-            voice_client.play(audio, after=after)
+            source = discord.FFmpegPCMAudio(
+                played_track.stream_url,
+                executable=ffmpeg_executable(),
+                before_options=self._ffmpeg_before_options(played_track),
+                options=self._ffmpeg_options(),
+            )
+            source = PlaybackAudio(source, volume=self.volume)
+            voice_client.play(source, after=after)
         except Exception:
-            audio.cleanup()
+            if source is not None:
+                source.cleanup()
             self.current = None
             self._cleanup_track(played_track)
             raise
@@ -252,6 +275,12 @@ class GuildPlayer:
             print(f"failed to remove temp audio file {track.local_path}: {exc}", flush=True)
 
     def skip(self, guild: discord.Guild) -> bool:
+        if self.encryption_wait_since is not None and self.queue:
+            self._cleanup_track(self.queue.popleft())
+            if not self.queue:
+                self.encryption_wait_since = None
+                self.encryption_rejoin_tried = False
+            return True
         voice_client = guild.voice_client
         if voice_client and (voice_client.is_playing() or voice_client.is_paused()):
             self.skip_requested = True
@@ -260,6 +289,8 @@ class GuildPlayer:
         return False
 
     def clear(self) -> int:
+        self.encryption_wait_since = None
+        self.encryption_rejoin_tried = False
         count = len(self.queue)
         for track in self.queue:
             self._cleanup_track(track)
@@ -294,6 +325,15 @@ class GuildPlayer:
             lines.append(f"Requested by: {self.current.requester}")
             if duration:
                 lines.append(f"Duration: {duration}")
+        elif self.encryption_wait_since is not None and self.queue:
+            lines.append("等待语音加密，尚未开播：" + self.queue[0].title)
+            if self.encryption_rejoin_tried:
+                lines.append("已尝试重新加入一次，曲目仍在队首。")
+            try:
+                dave_version = version("davey")
+            except PackageNotFoundError:
+                dave_version = "未知"
+            lines.append(f"语音组件：discord.py {discord.__version__}，davey {dave_version}")
         else:
             lines.append("Nothing is playing.")
         lines.append(f"Queue: {len(self.queue)} track(s)")
@@ -302,15 +342,11 @@ class GuildPlayer:
         lines.append(f"Repeat: {self.repeat_mode}")
         guild = self.bot.get_guild(self.guild_id)
         voice = guild.voice_client if guild else None
-        if voice and self.current:
+        if voice and (self.current or self.encryption_wait_since is not None):
             lines.append("语音连接：" + ("已连接" if voice.is_connected() else "未连接"))
-            # discord.py 2.7 uses this flag to select DAVE encryption. Other
-            # implementations may not expose it; never display session keys.
-            connection = getattr(voice, "_connection", None)
-            if getattr(connection, "dave_protocol_version", 0):
-                ready = getattr(connection, "can_encrypt", None)
-                if isinstance(ready, bool):
-                    lines.append("语音端到端加密：" + ("已就绪" if ready else "等待就绪"))
+            ready = voice_encryption_ready(voice)
+            if ready is not None:
+                lines.append("语音端到端加密：" + ("已就绪" if ready else "等待就绪"))
             state = guild.me.voice if guild.me else None
             if state and state.mute:
                 lines.append("频道状态：Klee 已被服务器静音")
