@@ -136,6 +136,64 @@ class MusicControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.player.current)
         self.assertIsNotNone(self.player.idle_since)
 
+    async def test_pending_encryption_holds_track_then_starts_once(self):
+        track = self.track()
+        self.player.queue.append(track)
+        self.vc._connection = NS(dave_protocol_version=1, can_encrypt=False)
+        self.vc.play = Mock()
+        with patch('bot.player.discord.FFmpegPCMAudio') as ffmpeg, patch('bot.player.PlaybackAudio'), patch('bot.player.ffmpeg_executable', return_value='ffmpeg'):
+            await self.player._play_next(self.vc)
+            wait = self.player.encryption_wait_since
+            await self.service.check_voice(self.guild, self.player, wait + 5)
+            ffmpeg.assert_not_called()
+            self.assertIsNone(self.player.current)
+            self.assertEqual(list(self.player.queue), [track])
+            self.assertIn('等待语音加密', self.service.embed(self.player).description)
+            self.vc._connection.can_encrypt = True
+            await self.service.check_voice(self.guild, self.player, wait + 10)
+            await self.service.check_voice(self.guild, self.player, wait + 25)
+            self.vc.play.assert_called_once()
+            self.assertIs(self.player.current, track)
+            self.assertFalse(self.player.queue)
+            self.vc.disconnect.assert_not_awaited()
+
+    async def test_encryption_reconnect_is_bounded_and_waiting_can_be_skipped(self):
+        self.vc._connection = NS(dave_protocol_version=1, can_encrypt=False)
+        self.channel.connect = AsyncMock(return_value=self.vc)
+        self.player.queue.append(self.track())
+        await self.player._play_next(self.vc)
+        wait = self.player.encryption_wait_since
+        for elapsed in (10, 20, 35, 50):
+            await self.service.check_voice(self.guild, self.player, wait + elapsed)
+        self.vc.disconnect.assert_awaited_once_with(force=True)
+        self.channel.connect.assert_awaited_once_with(self_deaf=True, timeout=15, reconnect=False)
+        self.assertTrue(self.player.skip(self.guild))
+        self.assertFalse(self.player.queue)
+        self.assertIsNone(self.player.encryption_wait_since)
+
+    async def test_clear_during_encryption_recovery_cancels_rejoin(self):
+        self.vc._connection = NS(dave_protocol_version=1, can_encrypt=False)
+        self.channel.connect = AsyncMock()
+        self.vc.disconnect.side_effect = lambda **kwargs: self.player.clear()
+        self.player.queue.append(self.track())
+        await self.player._play_next(self.vc)
+        await self.service.check_voice(self.guild, self.player, self.player.encryption_wait_since + 20)
+        self.channel.connect.assert_not_awaited()
+        self.assertFalse(self.player.queue)
+
+    async def test_rejoin_plays_original_track_on_fresh_ready_client(self):
+        self.vc._connection = NS(dave_protocol_version=1, can_encrypt=False)
+        fresh = NS(_connection=NS(dave_protocol_version=1, can_encrypt=True), play=Mock())
+        self.channel.connect = AsyncMock(return_value=fresh)
+        track = self.track()
+        self.player.queue.append(track)
+        await self.player._play_next(self.vc)
+        with patch('bot.player.discord.FFmpegPCMAudio'), patch('bot.player.PlaybackAudio'), patch('bot.player.ffmpeg_executable', return_value='ffmpeg'):
+            await self.service.check_voice(self.guild, self.player, self.player.encryption_wait_since + 20)
+        fresh.play.assert_called_once()
+        self.assertIs(self.player.current, track)
+        self.assertFalse(self.player.queue)
+
     def test_now_playing_distinguishes_signal_silence_and_channel_mute(self):
         source = Mock(spec=discord.AudioSource)
         source.is_opus.return_value = False
