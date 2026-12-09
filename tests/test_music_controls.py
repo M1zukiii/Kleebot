@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import discord
 
 from bot.music_controls import MusicControls
-from bot.player import GuildPlayer
+from bot.player import GuildPlayer, PlaybackAudio
 from bot.resolver import Track
 
 
@@ -128,13 +128,38 @@ class MusicControlTests(unittest.IsolatedAsyncioTestCase):
         self.bot.loop = asyncio.get_running_loop()
         self.player.queue.append(self.track())
         self.vc.play = Mock()
-        with patch('bot.player.discord.FFmpegPCMAudio'), patch('bot.player.discord.PCMVolumeTransformer'), patch('bot.player.ffmpeg_executable',return_value='ffmpeg'):
+        with patch('bot.player.discord.FFmpegPCMAudio'), patch('bot.player.PlaybackAudio'), patch('bot.player.ffmpeg_executable',return_value='ffmpeg'):
             await self.player._play_next(self.vc)
         callback = self.vc.play.call_args.kwargs['after']
         callback(None)
         await asyncio.sleep(0.02)
         self.assertIsNone(self.player.current)
         self.assertIsNotNone(self.player.idle_since)
+
+    def test_now_playing_distinguishes_signal_silence_and_channel_mute(self):
+        source = Mock(spec=discord.AudioSource)
+        source.is_opus.return_value = False
+        frame = b'\x00\x20' * 1920
+        source.read.return_value = frame
+        audio = PlaybackAudio(source, 1)
+        self.vc.source = audio
+        self.player.current = self.track()
+        self.guild.me.voice = NS(mute=True, suppress=False)
+        self.channel.permissions_for = lambda member: NS(speak=False)
+        with patch('bot.player.time.monotonic', return_value=10) as clock:
+            self.assertIn('等候首个', self.player.now_playing_text())
+            self.assertEqual(audio.read(), frame)
+            status = self.player.now_playing_text()
+            for message in ('已被服务器静音', '缺少发言权限', '检测到音频信号'):
+                self.assertIn(message, status)
+            audio.volume = 0
+            clock.return_value = 13
+            self.assertEqual(audio.read(), bytes(len(frame)))
+            self.assertIn('接近静音', self.player.now_playing_text())
+            clock.return_value = 16
+            self.assertIn('未读到新音频帧', self.player.now_playing_text())
+            self.vc.is_paused.return_value = True
+            self.assertIn('已暂停', self.player.now_playing_text())
 
     async def test_failed_playback_does_not_repeat_failed_track(self):
         self.player.repeat_mode = 'one'
