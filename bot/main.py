@@ -43,6 +43,7 @@ from .player import GuildPlayer
 from .math_reply import MathCommands, send_math_reply
 from .file_service import FileCommands, FileService, requested_format
 from .budget_controls import BudgetControls
+from .ambient_chat import AmbientReplies
 from .resolver import Resolver
 from .afk import DEFAULT_AFK_REASON, AfkStore
 from .stats import ProfileStatsStore
@@ -73,6 +74,7 @@ players: dict[int, GuildPlayer] = {}
 BASE_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BASE_DIR / "assets"
 DATA_DIR = Path(os.getenv("KLEE_DATA_DIR") or ("/app/data" if Path("/app").exists() else str(BASE_DIR / "data")))
+ambient = AmbientReplies(klee_ai, DATA_DIR)
 klee_ai.persona_modes = PersonaStore(DATA_DIR / 'persona.sqlite3')
 model_selection = ModelSelection(klee_ai.chat_model, DATA_DIR)
 HELP_TEXT_FILE = Path(os.getenv("HELP_TEXT_FILE", str(BASE_DIR / "help.txt")))
@@ -311,6 +313,8 @@ async def on_ready() -> None:
 async def on_message(message: discord.Message) -> None:
     if message.author.bot:
         return
+    if bot.user and bot.user in message.mentions:
+        ambient.note_direct(message)
     if autonomy is not None and await autonomy.guard_tokens(message):
         return
     moderation_handled = False
@@ -330,6 +334,7 @@ async def on_message(message: discord.Message) -> None:
             print(f'agent observation failed: {type(exc).__name__}', flush=True)
 
     if afk_store.clear_afk(message.guild.id if message.guild else None, message.author.id):
+        ambient.note_direct(message)
         await message.reply("欢迎回来，Klee已经帮你取消 AFK 啦。")
 
     for mentioned_user in message.mentions:
@@ -337,6 +342,7 @@ async def on_message(message: discord.Message) -> None:
             continue
         afk = afk_store.get_afk(message.guild.id if message.guild else None, mentioned_user.id)
         if afk:
+            ambient.note_direct(message)
             reason = afk.get("reason", DEFAULT_AFK_REASON)
             await message.reply(
                 f"{message.author.mention}，{mentioned_user.mention} 现在 AFK：{reason}",
@@ -352,6 +358,7 @@ async def on_message(message: discord.Message) -> None:
     if bot.user and not message.content.startswith(PREFIX) and not moderation_handled:
         quoted = await read_reply_context(message, bot.user.id)
     if bot.user and (bot.user in message.mentions or quoted.to_bot) and not message.content.startswith(PREFIX) and not moderation_handled:
+        ambient.note_direct(message)
         mention_text = message.content
         for mention in (bot.user.mention, f"<@!{bot.user.id}>"):
             mention_text = mention_text.replace(mention, "")
@@ -404,6 +411,11 @@ async def on_message(message: discord.Message) -> None:
             video_metadata=video_metadata,
         )
         await send_math_reply(message, reply)
+    elif bot.user and not moderation_handled:
+        try:
+            await ambient.observe(message, bot.user.id, PREFIX)
+        except Exception as exc:
+            print('ambient observation skipped: '+type(exc).__name__, flush=True)
     await bot.process_commands(message)
 
 
@@ -1599,6 +1611,7 @@ async def run_bot():
     await bot.add_cog(spam_guard)
     await bot.add_cog(Moderation(bot))
     await bot.add_cog(BudgetControls(klee_ai.chat_model.budget, klee_ai.chat_model.spend))
+    await bot.add_cog(ambient)
     await bot.add_cog(MathCommands())
     await bot.add_cog(FileCommands(file_service, conversations))
     autonomy = GuildAgent(bot, klee_ai.chat_model, DATA_DIR, player_factory=get_player)
