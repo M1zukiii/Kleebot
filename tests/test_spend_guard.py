@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from bot.chat_model import ChatConfig, ChatModel
+from bot.budget_controls import BudgetControls
 from bot.model_budget import BasicModeError, ModelBudget
 from bot.model_controls import ModelSelection
 from bot.spend_guard import SpendGuard
@@ -74,6 +75,41 @@ class SpendTests(unittest.IsolatedAsyncioTestCase):
             with patch.dict(os.environ, {'KLEE_AI_TOTAL_USD':value}):
                 with self.assertRaises(ValueError):
                     SpendGuard.from_env()
+
+    def test_manual_daily_reset_keeps_lifetime_cost_and_late_settlement(self):
+        guard = SpendGuard.from_env()
+        guard.daily = .09
+        request = {'max_output_tokens': 8192}
+        first = guard.reserve(request)
+        with self.assertRaisesRegex(BasicModeError, '今日 AI 预算'):
+            guard.reserve(request)
+        self.assertTrue(guard.reset_daily(100))
+        guard.reserve(request)
+        guard.settle(first, NS(usage=NS(input_tokens=0, output_tokens=1000)))
+        restarted = SpendGuard.from_env()
+        restarted.daily = .09
+        self.assertFalse(restarted.reset_daily(100))
+        with self.assertRaisesRegex(BasicModeError, '今日 AI 预算'):
+            restarted.reserve(request)
+        self.assertIn('今日 UTC 合计 $0.094；重置后已用 $0.084/', restarted.summary())
+        restarted.total = .10
+        self.assertTrue(restarted.reset_daily(101))
+        with self.assertRaisesRegex(BasicModeError, '累计 AI 预算'):
+            restarted.reserve(request)
+
+    async def test_only_configured_owner_can_reset_daily_allowance(self):
+        guard = SpendGuard.from_env()
+        guard.reserve({'max_output_tokens': 3200})
+        before = guard.summary()
+        cog = BudgetControls(ModelBudget(), guard)
+        ctx = NS(author=NS(id=8), interaction=NS(id=100), send=AsyncMock())
+        with patch.dict(os.environ, {'KLEE_OWNER_IDS': '7'}):
+            await cog.reset_daily.callback(cog, ctx)
+            self.assertEqual(before, guard.summary())
+            ctx.author.id = 7
+            await cog.reset_daily.callback(cog, ctx)
+            self.assertIn('重置后已用 $0.000/', guard.summary())
+            self.assertTrue(ctx.send.await_args.kwargs['ephemeral'])
 
     async def test_failed_call_keeps_reservation_and_blocked_call_never_reaches_api(self):
         chat = ChatModel(ChatConfig('openai','fake','gpt-6.2-sol',None,60))

@@ -23,6 +23,18 @@ class BudgetControls(commands.Cog):
         if await self.owner(ctx):
             await self.reply(ctx, self.budget.summary() + ('\n' + self.spend.summary() if self.spend else ''))
 
+    @commands.hybrid_command(name='重置额度', description='重新开始今日 AI 预算计数，保留累计支出与总上限（仅所有者）。')
+    async def reset_daily(self, ctx):
+        if not await self.owner(ctx):
+            return
+        if self.spend is None:
+            await self.reply(ctx, '本地 AI 预算账本未启用。')
+            return
+        request_id = ctx.interaction.id if ctx.interaction else ctx.message.id
+        changed = self.spend.reset_daily(request_id)
+        message = '今日 AI 预算已重新开始计数。' if changed else '这次重置请求已处理。'
+        await self.reply(ctx, message + '\n' + self.spend.summary())
+
     @commands.hybrid_command(name='基础模式', description='暂停 AI 调用，保留手动指令和本地文件处理（仅所有者）。')
     async def basic(self, ctx):
         if await self.owner(ctx):
