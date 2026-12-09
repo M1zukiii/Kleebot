@@ -228,7 +228,18 @@ because Docker is unavailable. After deployment test `/播放` with a song name 
 the natural-language equivalent; if it still fails, inspect the **new** incident ID
 using `/诊断` to identify the underlying source error rather than repeatedly retrying.
 
-### Bilibili result pinning
+### Bilibili public video playback
+
+`BILIBILI_RESOLVER=web` (default) selects the Bilibili web API for public
+video URLs, BV/av IDs, b23.tv video links and explicit Bilibili searches.
+Klee requests the selected part's DASH audio stream and passes it directly
+to FFmpeg. This path streams without a cookie file or whole-track cache.
+The web API and the audio CDN must both be accessible from the bot host.
+Set `BILIBILI_RESOLVER=yt-dlp` and restart to use the previous resolver and
+its `YTDLP_DOWNLOAD_STREAMS` setting. After an update, `/正在播放` displays
+the active parser, local PCM signal and Discord voice connection state.
+
+### yt-dlp result pinning
 
 When resolving a song-name search, the download now uses the concrete video page
 already selected (including a Bilibili `p` part), rather than issuing the search a

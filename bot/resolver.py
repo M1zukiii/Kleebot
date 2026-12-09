@@ -15,22 +15,8 @@ import yt_dlp
 from yt_dlp.utils import DownloadError
 from .bilibili_compat import install_bilibili_compat
 from .media_runtime import media_options
-
-
-class ResolutionError(RuntimeError):
-    """A completed media lookup returned no usable track, before queue mutation."""
-
-
-@dataclass
-class Track:
-    title: str
-    webpage_url: str
-    stream_url: str
-    duration: int | None
-    requester: str
-    http_headers: dict[str, str]
-    cookies: str | None = None
-    local_path: str | None = None
+from .music_track import ResolutionError, Track
+from . import bilibili_playback
 
 
 @dataclass
@@ -72,6 +58,7 @@ class SpotifyTrackMeta:
 
 class Resolver:
     def __init__(self) -> None:
+        self.bilibili_resolver = os.getenv("BILIBILI_RESOLVER", "web").strip().lower()
         self.cookies = os.getenv("YTDLP_COOKIES", "/app/data/cookies.txt")
         self.cache_dir = Path(os.getenv("YTDLP_CACHE_DIR", "/app/data/cache"))
         self.download_streams = os.getenv("YTDLP_DOWNLOAD_STREAMS", "true").lower() in {
@@ -136,6 +123,11 @@ class Resolver:
         if self._is_spotify_track_url(original_query.strip()):
             return self._resolve_spotify_track_sync(original_query.strip(), requester)
         query = self._normalize_query(query)
+        if bilibili_playback.supports(query):
+            if self.bilibili_resolver == "web":
+                return bilibili_playback.resolve(query, requester)
+            if self.bilibili_resolver != "yt-dlp":
+                raise ResolutionError("BILIBILI_RESOLVER 需要设为 web 或 yt-dlp。")
         target = query if self._looks_like_url(query) or re.match(r'^(?:bili|yt)search\d*:', query) else f"ytsearch1:{query}"
         is_niconico = self._is_niconico_query(query)
         options: dict[str, Any] = {

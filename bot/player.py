@@ -290,6 +290,7 @@ class GuildPlayer:
         if self.current:
             duration = self._format_duration(self.current.duration)
             lines.append(f"Now: {self.current.title}")
+            lines.append("解析器：" + (self.current.resolver_name or "yt-dlp"))
             lines.append(f"Requested by: {self.current.requester}")
             if duration:
                 lines.append(f"Duration: {duration}")
@@ -302,6 +303,14 @@ class GuildPlayer:
         guild = self.bot.get_guild(self.guild_id)
         voice = guild.voice_client if guild else None
         if voice and self.current:
+            lines.append("语音连接：" + ("已连接" if voice.is_connected() else "未连接"))
+            # discord.py 2.7 uses this flag to select DAVE encryption. Other
+            # implementations may not expose it; never display session keys.
+            connection = getattr(voice, "_connection", None)
+            if getattr(connection, "dave_protocol_version", 0):
+                ready = getattr(connection, "can_encrypt", None)
+                if isinstance(ready, bool):
+                    lines.append("语音端到端加密：" + ("已就绪" if ready else "等待就绪"))
             state = guild.me.voice if guild.me else None
             if state and state.mute:
                 lines.append("频道状态：Klee 已被服务器静音")
