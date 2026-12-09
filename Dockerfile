@@ -1,12 +1,15 @@
 FROM python:3.12-slim-bookworm
 
+# yt-dlp's YouTube EJS solver requires a supported JS runtime (Node >=22).
+COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg ca-certificates libgl1 libglib2.0-0 \
+    && apt-get install -y --no-install-recommends ffmpeg ca-certificates libgl1 libglib2.0-0 libstdc++6 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

@@ -1,5 +1,5 @@
 discord.py[voice]>=2.4,<3
-yt-dlp>=2026.12.06
+yt-dlp[default]>=2026.12.06
 python-dotenv>=1.0,<2
 openai>=1.99,<2
 httpx>=0.28,<1

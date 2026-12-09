@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 import yt_dlp
 from yt_dlp.utils import DownloadError
 from .bilibili_compat import install_bilibili_compat
+from .media_runtime import media_options
 
 
 class ResolutionError(RuntimeError):
@@ -109,7 +110,7 @@ class Resolver:
         if self.cookies and os.path.exists(self.cookies):
             options["cookiefile"] = self.cookies
 
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(options)) as ydl:
             install_bilibili_compat(ydl)
             data = ydl.extract_info(target, download=False)
 
@@ -152,7 +153,7 @@ class Resolver:
         try:
             if is_niconico:
                 return self._resolve_niconico_sync(target, original_query, requester, options)
-            with yt_dlp.YoutubeDL(options) as ydl:
+            with yt_dlp.YoutubeDL(media_options(options)) as ydl:
                 install_bilibili_compat(ydl)
                 data = ydl.extract_info(target, download=False)
         except DownloadError as exc:
@@ -207,7 +208,7 @@ class Resolver:
         if self.cookies and os.path.exists(self.cookies):
             options["cookiefile"] = self.cookies
 
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(options)) as ydl:
             data = ydl.extract_info(target, download=False)
 
         if data is None:
@@ -257,7 +258,7 @@ class Resolver:
             "no_warnings": True,
         }
 
-        with yt_dlp.YoutubeDL(download_options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(download_options)) as ydl:
             install_bilibili_compat(ydl)
             data = ydl.extract_info(target, download=True)
 
@@ -425,7 +426,7 @@ class Resolver:
             "no_warnings": True,
         }
 
-        with yt_dlp.YoutubeDL(download_options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(download_options)) as ydl:
             data = ydl.extract_info(target, download=True)
 
         if data is None:
@@ -480,7 +481,7 @@ class Resolver:
         if self.cookies and os.path.exists(self.cookies):
             options["cookiefile"] = self.cookies
 
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(options)) as ydl:
             data = ydl.extract_info(f"ytsearch8:{search_query}", download=False)
 
         entries = [entry for entry in (data or {}).get("entries", []) if entry]
