@@ -1,5 +1,7 @@
-discord.py[voice]>=2.4,<3
-yt-dlp>=2026.12.06
+discord.py[voice]>=2.7,<3
+# discord.py 2.7 uses the DAVE 0.1 transition API (Rapptz/discord.py#10548).
+davey>=0.1.7,<0.2
+yt-dlp[default]>=2026.12.06
 python-dotenv>=1.0,<2
 openai>=1.99,<2
 httpx>=0.28,<1

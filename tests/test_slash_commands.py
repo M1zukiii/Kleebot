@@ -75,7 +75,7 @@ asyncio.run(main())
         self.assertEqual(result.returncode, 0, result.stderr)
         state = json.loads(result.stdout.splitlines()[-1])
         self.assertEqual(state['missing'], [])
-        for name in ('自然接话','切换模型','邪恶模式','善良模式','常驻语音','音乐面板','开发','更新','更新状态','自维护检查','日志频道','诊断','核对操作','清除聊天','读文件','生成文件','公式','额度状态','防刷屏设置','防刷屏状态'):
+        for name in ('自然接话','切换模型','邪恶模式','善良模式','常驻语音','音乐面板','开发','更新','更新状态','自维护检查','日志频道','诊断','核对操作','清除聊天','读文件','生成文件','公式','额度状态','重置额度','防刷屏设置','防刷屏状态'):
             self.assertIn(name, state['names'])
         self.assertEqual(state['persona_options'],{'邪恶模式':0,'善良模式':0})
         self.assertEqual(state['model_options'],{'模型':3,'思考':5})

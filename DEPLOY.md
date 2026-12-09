@@ -192,3 +192,68 @@ files; changes to those scripts require updating the host checkout/install again
 End-to-end setup test: request a small change with `!开发`, inspect the draft PR
 and validation run, merge it, wait for the timer, and check `!更新状态`. Then test
 chat, a music command, and image generation in your own server.
+
+## YouTube song search and source diagnostics
+
+Plain song names use YouTube search. Slash `/播放`, prefix playback and natural-language
+music requests share `Resolver`; upgrading the chat model does not repair this path.
+The reported generic `ModerationError` receipts do not identify the original source
+failure because the old diagnostic store saved only the wrapper exception. Those old
+incident IDs cannot recover a cause that was never stored.
+
+Install the updated requirements (`yt-dlp[default]` includes a compatible EJS package).
+The Docker build now includes Node 24 and enables the installed Node or Deno runtime
+for every resolver operation, including searches, downloads, playlists and Spotify
+matches. `YTDLP_JS_RUNTIME=auto` prefers Deno when available, otherwise Node. You can
+explicitly select `node` / `deno` and optionally set `YTDLP_JS_RUNTIME_PATH` to its
+executable. No EJS scripts are fetched dynamically from remote repositories.
+
+For Docker, rebuild/redeploy the image using the existing updater; restarting an old
+image does not install the new dependencies or Node binary. For a local installation,
+update dependencies and ensure Node 22+ or Deno 2.3+ is available to the bot process.
+Source: [yt-dlp EJS setup](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
+
+New source failures distinguish login/bot verification, missing JS/EJS support,
+rate limits, connectivity, unavailable content and HTTP 403/412. Slash and natural
+language music receipts use the same categories. Diagnostics retain up to three
+explicit exception causes after redacting credentials, sensitive headers and URL
+query strings. No cookies are uploaded; source access restrictions are not bypassed,
+and the selected platform is not silently replaced with another service.
+
+Validation performed: offline regression tests plus one cookie-free, metadata-only
+YouTube song-name search, which returned a result on the development host. No audio
+or video was downloaded for that check, no AI budget was used, and it does not prove
+playback or source access on the deployment host. Docker build was not run locally
+because Docker is unavailable. After deployment test `/播放` with a song name and
+the natural-language equivalent; if it still fails, inspect the **new** incident ID
+using `/诊断` to identify the underlying source error rather than repeatedly retrying.
+
+### Bilibili public video playback
+
+`BILIBILI_RESOLVER=web` (default) selects the Bilibili web API for public
+video URLs, BV/av IDs, b23.tv video links and explicit Bilibili searches.
+Klee requests the selected part's DASH audio stream and passes it directly
+to FFmpeg. This path streams without a cookie file or whole-track cache.
+The web API and the audio CDN must both be accessible from the bot host.
+Set `BILIBILI_RESOLVER=yt-dlp` and restart to use the previous resolver and
+its `YTDLP_DOWNLOAD_STREAMS` setting. After an update, `/正在播放` displays
+the active parser, local PCM signal and Discord voice connection state.
+
+### yt-dlp result pinning
+
+When resolving a song-name search, the download now uses the concrete video page
+already selected (including a Bilibili `p` part), rather than issuing the search a
+second time. Missing concrete links fail before queue insertion. Bilibili download
+failures retain platform and phase information in the diagnostic cause; a Bilibili
+403 is identified as a source-access failure instead of a voice-volume problem.
+
+The supplied public `BV18X4y1N7Yh` was checked without cookies: metadata resolution
+succeeded, and an HTTP range request returned 206 with one byte readable. No full
+media file was downloaded. This confirms access on the development host only;
+it does not establish that the deployment network has the same CDN access. Some
+other songs playing successfully also does not rule out a separate Bilibili source
+failure. This patch does not claim to bypass or universally fix CDN 403 responses.
+
+After deployment, compare `/播放` with the concrete Bilibili video link against a
+Bilibili song-name search. If both still fail, inspect a new diagnostic for the
+audio-download phase; do not keep changing Discord volume to fix a source HTTP error.

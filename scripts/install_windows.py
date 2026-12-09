@@ -44,6 +44,8 @@ KLEE_GITHUB_ACTIONS_TOKEN=
 KLEE_DATA_DIR=data/local-test
 YTDLP_CACHE_DIR=data/local-test/cache
 YTDLP_COOKIES=data/local-test/cookies.txt
+YTDLP_JS_RUNTIME=auto
+YTDLP_JS_RUNTIME_PATH=
 '''
     try:
         with path.open('x', encoding='utf-8') as stream:
@@ -68,7 +70,7 @@ def prepare(root, run=subprocess.run):
     run([str(python), '-m', 'pip', 'install', '-r', str(requirements)], cwd=root, check=True)
     print('Checking voice, FFmpeg, documents and control panel...', flush=True)
     check = (
-        'import tkinter, discord, nacl, yt_dlp, openai, httpx, dotenv; '
+        'import tkinter, discord, nacl, yt_dlp, yt_dlp_ejs, openai, httpx, dotenv; '
         'import matplotlib, pypdf, docx, openpyxl, reportlab; '
         'import novelai_python; '
         'from imageio_ffmpeg import get_ffmpeg_exe; '

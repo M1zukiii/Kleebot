@@ -14,22 +14,9 @@ from urllib.error import HTTPError
 import yt_dlp
 from yt_dlp.utils import DownloadError
 from .bilibili_compat import install_bilibili_compat
-
-
-class ResolutionError(RuntimeError):
-    """A completed media lookup returned no usable track, before queue mutation."""
-
-
-@dataclass
-class Track:
-    title: str
-    webpage_url: str
-    stream_url: str
-    duration: int | None
-    requester: str
-    http_headers: dict[str, str]
-    cookies: str | None = None
-    local_path: str | None = None
+from .media_runtime import media_options
+from .music_track import ResolutionError, Track
+from . import bilibili_playback
 
 
 @dataclass
@@ -71,6 +58,7 @@ class SpotifyTrackMeta:
 
 class Resolver:
     def __init__(self) -> None:
+        self.bilibili_resolver = os.getenv("BILIBILI_RESOLVER", "web").strip().lower()
         self.cookies = os.getenv("YTDLP_COOKIES", "/app/data/cookies.txt")
         self.cache_dir = Path(os.getenv("YTDLP_CACHE_DIR", "/app/data/cache"))
         self.download_streams = os.getenv("YTDLP_DOWNLOAD_STREAMS", "true").lower() in {
@@ -109,7 +97,7 @@ class Resolver:
         if self.cookies and os.path.exists(self.cookies):
             options["cookiefile"] = self.cookies
 
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(options)) as ydl:
             install_bilibili_compat(ydl)
             data = ydl.extract_info(target, download=False)
 
@@ -135,6 +123,11 @@ class Resolver:
         if self._is_spotify_track_url(original_query.strip()):
             return self._resolve_spotify_track_sync(original_query.strip(), requester)
         query = self._normalize_query(query)
+        if bilibili_playback.supports(query):
+            if self.bilibili_resolver == "web":
+                return bilibili_playback.resolve(query, requester)
+            if self.bilibili_resolver != "yt-dlp":
+                raise ResolutionError("BILIBILI_RESOLVER 需要设为 web 或 yt-dlp。")
         target = query if self._looks_like_url(query) or re.match(r'^(?:bili|yt)search\d*:', query) else f"ytsearch1:{query}"
         is_niconico = self._is_niconico_query(query)
         options: dict[str, Any] = {
@@ -152,7 +145,7 @@ class Resolver:
         try:
             if is_niconico:
                 return self._resolve_niconico_sync(target, original_query, requester, options)
-            with yt_dlp.YoutubeDL(options) as ydl:
+            with yt_dlp.YoutubeDL(media_options(options)) as ydl:
                 install_bilibili_compat(ydl)
                 data = ydl.extract_info(target, download=False)
         except DownloadError as exc:
@@ -176,7 +169,12 @@ class Resolver:
             raise ResolutionError("视频没有返回可播放的音频地址。")
 
         if self._should_download_before_playback(data):
-            return self._download_media_sync(target, original_query, requester, options)
+            # A search has already selected a concrete video. Do not run the
+            # search again during download and potentially choose another result.
+            download_target = data.get('webpage_url') or target
+            if re.match(r'^(?:bili|yt)search\d*:', download_target):
+                raise ResolutionError('搜索结果缺少具体视频链接，未重复搜索或加入播放队列。请提供具体视频链接。')
+            return self._download_media_sync(download_target, original_query, requester, options)
 
         return Track(
             title=data.get("title") or "Untitled",
@@ -207,7 +205,7 @@ class Resolver:
         if self.cookies and os.path.exists(self.cookies):
             options["cookiefile"] = self.cookies
 
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(options)) as ydl:
             data = ydl.extract_info(target, download=False)
 
         if data is None:
@@ -257,9 +255,14 @@ class Resolver:
             "no_warnings": True,
         }
 
-        with yt_dlp.YoutubeDL(download_options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(download_options)) as ydl:
             install_bilibili_compat(ydl)
-            data = ydl.extract_info(target, download=True)
+            try:
+                data = ydl.extract_info(target, download=True)
+            except DownloadError as exc:
+                host = (urlparse(target).hostname or '').lower()
+                source = 'B站' if host == 'b23.tv' or host == 'bilibili.com' or host.endswith('.bilibili.com') or target.startswith('bilisearch') else '音乐来源'
+                raise DownloadError(source+'音频下载阶段失败：'+str(exc)) from exc
 
         if data is None:
             raise RuntimeError("No result found.")
@@ -425,7 +428,7 @@ class Resolver:
             "no_warnings": True,
         }
 
-        with yt_dlp.YoutubeDL(download_options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(download_options)) as ydl:
             data = ydl.extract_info(target, download=True)
 
         if data is None:
@@ -480,7 +483,7 @@ class Resolver:
         if self.cookies and os.path.exists(self.cookies):
             options["cookiefile"] = self.cookies
 
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with yt_dlp.YoutubeDL(media_options(options)) as ydl:
             data = ydl.extract_info(f"ytsearch8:{search_query}", download=False)
 
         entries = [entry for entry in (data or {}).get("entries", []) if entry]
