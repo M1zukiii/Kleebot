@@ -16,6 +16,8 @@ def scrub(value):
     text = re.sub(r'(?i)(?:bearer\s+)[\w.\-]+','Bearer [已隐藏]',text)
     text = re.sub(r'\b(?:sk-[\w-]{8,}|gh[pousr]_[\w]{8,}|github_pat_[\w_]{8,})','[已隐藏]',text)
     text = re.sub(r'(?i)([?&](?:token|key|api_key|auth|signature|sign)=)[^&\s]+',r'\1[已隐藏]',text)
+    text = re.sub(r'(?im)\b(?:cookie|set-cookie|authorization)\s*[:=][^\r\n]+', '[敏感请求头已隐藏]', text)
+    text = re.sub(r'https?://[^\s<>\"\']+', lambda match: re.sub(r'(?<=://)[^/@]+@','[已隐藏]@',match.group(0)).split('?',1)[0].split('#',1)[0], text)
     profile = os.environ.get('USERPROFILE')
     if profile:
         text = text.replace(profile,'[用户目录]')
@@ -25,6 +27,11 @@ def scrub(value):
 def explanation(error):
     name = type(error).__name__
     text = str(error).lower()
+    if name == 'ResolutionError':
+        return scrub(error)
+    if name == 'DownloadError':
+        from .media_runtime import source_error_message
+        return source_error_message(error, bilibili=any(word in text for word in ('bilibili','bilisearch','b站')))
     if 'join a voice channel first' in text:
         return '请先进入一个语音频道，再让Klee播放。'
     if 'missing ffmpeg' in text or 'ffmpeg' in text and ('不存在' in text or '缺少' in text):
@@ -69,8 +76,15 @@ class DiagnosticStore:
             db.close()
 
     def record(self,category,error,*,guild=None,channel=None,actor=None):
+        details, seen, current = [], set(), error
+        for _ in range(3):
+            if current is None or id(current) in seen:
+                break
+            seen.add(id(current))
+            details.append(type(current).__name__+': '+scrub(current)[:500])
+            current = current.__cause__
         incident = dict(id=uuid.uuid4().hex[:10],guild=str(guild or ''),channel=str(channel or ''),actor=str(actor or ''),
-                        category=category[:40],kind=type(error).__name__,detail=scrub(error),stamp=time.time())
+                        category=category[:40],kind=type(error).__name__,detail='\n原因：'.join(details)[:1600],stamp=time.time())
         if self.path:
             with self.connect() as db:
                 db.execute('INSERT INTO incidents VALUES(?,?,?,?,?,?,?,?)',tuple(incident.values()))

@@ -265,9 +265,8 @@ class ManagementAgent:
         try:
             track = await self.player_factory(guild).enqueue(SimpleNamespace(guild=guild, user=actor, channel=message.channel), query)
         except DownloadError as exc:
-            if '412' in str(exc) and ('bilisearch' in query or 'bilibili.com' in query):
-                raise ModerationError('B站暂时拒绝了搜索或读取请求（HTTP 412），没有加入播放队列。请稍后再试，或提供具体 BV 视频链接。') from exc
-            raise ModerationError('音乐来源暂时无法解析，没有加入播放队列。请提供具体视频链接再试。') from exc
+            from .media_runtime import source_error_message
+            raise ModerationError(source_error_message(exc, bilibili='bilisearch' in query or 'bilibili.com' in query or 'b23.tv' in query)) from exc
         except ResolutionError as exc:
             raise ModerationError(str(exc)) from exc
         return {'ok': True, 'message': f'已加入播放队列：{track.title}'}
