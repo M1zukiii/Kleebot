@@ -13,6 +13,7 @@ from yt_dlp.utils import DownloadError
 class MusicTests(unittest.IsolatedAsyncioTestCase):
     def test_download_pins_selected_bilibili_video_instead_of_searching_again(self):
         resolver = Resolver()
+        resolver.bilibili_resolver = "yt-dlp"
         selected = 'https://www.bilibili.com/video/BV18X4y1N7Yh/?p=2'
         result = {'title':'selected','url':'https://media.example/audio',
             'extractor_key':'BiliBili','webpage_url':selected}
@@ -35,6 +36,7 @@ class MusicTests(unittest.IsolatedAsyncioTestCase):
 
     def test_missing_selected_video_link_does_not_repeat_a_search(self):
         resolver = Resolver()
+        resolver.bilibili_resolver = "yt-dlp"
         with patch('bot.resolver.yt_dlp.YoutubeDL') as factory, patch.object(resolver,'_download_media_sync') as download:
             factory.return_value.__enter__.return_value.extract_info.return_value = {
                 'entries':[{'title':'selected','url':'https://media.example/audio','extractor_key':'BiliBili'}]}
@@ -51,6 +53,7 @@ class MusicTests(unittest.IsolatedAsyncioTestCase):
 
     def test_bili_search_does_not_become_youtube_search(self):
         resolver = Resolver()
+        resolver.bilibili_resolver = "yt-dlp"
         resolver.download_streams = False
         with patch('bot.resolver.yt_dlp.YoutubeDL') as ydl:
             extract = ydl.return_value.__enter__.return_value.extract_info
@@ -67,6 +70,7 @@ class MusicTests(unittest.IsolatedAsyncioTestCase):
 
     def test_source_errors_are_not_swallowed_as_empty_search_results(self):
         resolver = Resolver()
+        resolver.bilibili_resolver = "yt-dlp"
         with patch('bot.resolver.yt_dlp.YoutubeDL') as ydl:
             extract = ydl.return_value.__enter__.return_value.extract_info
             extract.side_effect = DownloadError('HTTP Error 412: Precondition Failed')

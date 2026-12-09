@@ -15,7 +15,7 @@ from bot.resolver import Track
 class MusicControlTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.channel = NS(id=5, members=[NS(bot=False)], permissions_for=lambda _: NS(view_channel=True, connect=True))
-        self.vc = NS(channel=self.channel, source=None, is_playing=Mock(return_value=False), is_paused=Mock(return_value=False),
+        self.vc = NS(channel=self.channel, source=None, is_connected=lambda: True, is_playing=Mock(return_value=False), is_paused=Mock(return_value=False),
                      disconnect=AsyncMock(), stop=Mock(), pause=Mock(), resume=Mock(), move_to=AsyncMock())
         self.guild = NS(id=1, voice_client=self.vc, me=NS(voice=NS(self_deaf=True)), change_voice_state=AsyncMock())
         self.member = NS(id=2, voice=NS(channel=self.channel), display_name='user')
@@ -143,6 +143,7 @@ class MusicControlTests(unittest.IsolatedAsyncioTestCase):
         source.read.return_value = frame
         audio = PlaybackAudio(source, 1)
         self.vc.source = audio
+        self.vc._connection = NS(dave_protocol_version=1, can_encrypt=False)
         self.player.current = self.track()
         self.guild.me.voice = NS(mute=True, suppress=False)
         self.channel.permissions_for = lambda member: NS(speak=False)
@@ -150,7 +151,7 @@ class MusicControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('等候首个', self.player.now_playing_text())
             self.assertEqual(audio.read(), frame)
             status = self.player.now_playing_text()
-            for message in ('已被服务器静音', '缺少发言权限', '检测到音频信号'):
+            for message in ('已被服务器静音', '缺少发言权限', '检测到音频信号', '加密：等待就绪', '语音连接：已连接'):
                 self.assertIn(message, status)
             audio.volume = 0
             clock.return_value = 13

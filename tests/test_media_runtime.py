@@ -38,6 +38,7 @@ class MediaRuntimeTests(unittest.TestCase):
 
     def test_search_and_metadata_receive_runtime_options_and_keep_source(self):
         resolver = Resolver()
+        resolver.bilibili_resolver = "yt-dlp"
         resolver.download_streams = False
         with patch.dict(os.environ,{'YTDLP_JS_RUNTIME':'node'},clear=True), patch('bot.resolver.yt_dlp.YoutubeDL') as factory:
             extract = factory.return_value.__enter__.return_value.extract_info
