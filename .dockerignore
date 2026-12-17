@@ -10,3 +10,5 @@ data/
 
 .env.local
 .venv-local/
+
+bot/board/frontend/node_modules/

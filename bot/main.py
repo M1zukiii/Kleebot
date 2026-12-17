@@ -22,6 +22,8 @@ from .diagnostic_controls import DiagnosticControls
 from .diagnostics import explanation
 from .operations import Operations
 from .music_controls import MusicControls
+from .board.cog import ChessCog
+from .help_panel import HelpMenu, categories
 from .reply_context import read_reply_context, ReplyContext
 from .persona_modes import PersonaStore, PersonaControls
 from .model_controls import ModelSelection, ModelControls
@@ -128,6 +130,7 @@ VISION_LIMIT_MESSAGE = "荣誉骑士今天让 Klee 看太多图片啦，Klee 的
 IMAGE_LIMIT_MESSAGE = "荣誉骑士今天已经让 Klee 画过图啦，画笔要休息到明天哦~"
 
 DEFAULT_HELP_TEXT = """Kleebot 指令：
+`/国象` / `/chess` 和 Klee 练习，或选一位群友对战
 `/禁言 成员 分钟 原因` 或 `!禁言 @成员 分钟 原因` — 公开显示禁言时长、解除时间和原因。
 `/解除禁言 成员 原因` 或 `!解除禁言 @成员 原因` — 提前解除禁言并公开原因。
 `/play` / `/播放` 播放 YouTube / B站 / NicoNico / Spotify 链接，或直接搜索歌曲
@@ -231,7 +234,12 @@ async def respond(interaction: discord.Interaction, message: str, ephemeral: boo
 
 
 async def respond_help(interaction: discord.Interaction) -> None:
-    chunks = split_discord_message(load_help_text())
+    text = load_help_text()
+    if (topics := categories(text)) and interaction.app_permissions.embed_links:
+        menu = HelpMenu(topics)
+        await interaction.response.send_message(embed=menu.card(), view=menu, ephemeral=True)
+        return
+    chunks = split_discord_message(text)
     if not await respond(interaction, chunks[0]):
         return
     for chunk in chunks[1:]:
@@ -295,16 +303,20 @@ async def on_ready() -> None:
             bot.tree.copy_global_to(guild=guild)
             synced = await bot.tree.sync(guild=guild)
             print(f"synced {len(synced)} command(s) to guild {GUILD_ID}", flush=True)
-            await clear_global_commands()
+            await remove_duplicate_slash_commands()
         elif bot.guilds:
             for guild in bot.guilds:
                 bot.tree.copy_global_to(guild=guild)
                 synced = await bot.tree.sync(guild=guild)
                 print(f"synced {len(synced)} command(s) to guild {guild.id}", flush=True)
-            await clear_global_commands()
-        else:
-            synced = await bot.tree.sync()
-            print(f"synced {len(synced)} global command(s)", flush=True)
+            await remove_duplicate_slash_commands()
+        elif bot.application_id:
+            remote = await bot.http.get_global_commands(bot.application_id)
+            if any(cmd.get("type") == 4 for cmd in remote):
+                print("kept the global Activity entry point, waiting for a guild", flush=True)
+            else:
+                synced = await bot.tree.sync()
+                print(f"synced {len(synced)} global command(s)", flush=True)
     except Exception as exc:
         print(f"slash sync failed: {exc}", flush=True)
 
@@ -419,12 +431,14 @@ async def on_message(message: discord.Message) -> None:
     await bot.process_commands(message)
 
 
-async def clear_global_commands() -> None:
+async def remove_duplicate_slash_commands() -> None:
+    """Keep the Activity entry point and unrelated commands managed in the portal."""
     if bot.application_id is None:
-        print("global command cleanup skipped: missing application id", flush=True)
         return
-    await bot.http.bulk_upsert_global_commands(bot.application_id, [])
-    print("cleared global command(s)", flush=True)
+    local = {cmd.name for cmd in bot.tree.get_commands(type=discord.AppCommandType.chat_input)}
+    for command in await bot.http.get_global_commands(bot.application_id):
+        if command.get("type", 1) == 1 and command["name"] in local:
+            await bot.http.delete_global_command(bot.application_id, int(command["id"]))
 
 
 @bot.tree.error
@@ -1490,7 +1504,12 @@ async def prefix_forgetchat(ctx: commands.Context) -> None:
 
 @bot.command(name="help")
 async def prefix_help(ctx: commands.Context) -> None:
-    for chunk in split_discord_message(load_help_text()):
+    text = load_help_text()
+    if (topics := categories(text)) and (not ctx.guild or ctx.channel.permissions_for(ctx.me).embed_links):
+        menu = HelpMenu(topics)
+        await ctx.send(embed=menu.card(), view=menu)
+        return
+    for chunk in split_discord_message(text):
         await ctx.send(chunk)
 
 
@@ -1607,6 +1626,7 @@ async def run_bot():
     await bot.add_cog(PersonaControls(klee_ai.persona_modes))
     await bot.add_cog(ModelControls(model_selection))
     await bot.add_cog(MusicControls(bot, get_player, players, DATA_DIR))
+    await bot.add_cog(ChessCog(bot, DATA_DIR))
     spam_guard = SpamGuard(bot, DATA_DIR)
     await bot.add_cog(spam_guard)
     await bot.add_cog(Moderation(bot))

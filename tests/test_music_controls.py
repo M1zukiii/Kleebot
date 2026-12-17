@@ -30,6 +30,17 @@ class MusicControlTests(unittest.IsolatedAsyncioTestCase):
     def track(self, name='song'):
         return Track(name,'https://example.org/video','audio',60,'user',{})
 
+    def test_music_card_previews_next_song_without_popping_it(self):
+        self.vc.is_playing.return_value = True
+        self.player.current = self.track('Playing')
+        self.player.queue.append(self.track('Next\n@everyone'))
+        card = self.service.embed(self.player)
+        self.assertIn("正在播放", card.description)
+        self.assertIn("Playing", card.description)
+        self.assertEqual(card.fields[-1].name, "下一首")
+        self.assertNotIn("@everyone", card.fields[-1].value)
+        self.assertEqual(len(self.player.queue), 1)
+
     async def test_idle_timeout_but_active_playback_survives(self):
         await self.service.check_voice(self.guild, self.player, 0)
         await self.service.check_voice(self.guild, self.player, 299)

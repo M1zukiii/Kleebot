@@ -6,6 +6,10 @@ Windows 一键安装：下载并完整解压源码后，双击 `install-windows.
 自动准备环境、完整依赖、FFmpeg 和桌面控制台；密钥手动填写，已有配置和数据保留。
 详见 [Windows 安装说明](WINDOWS_INSTALL.md)。
 
+## 国际象棋
+
+用 `/国象` 或 `/chess` 和 Klee 练习，选一位群友就能发起邀请。在 Discord 消息里选子、点落点即可下棋，支持断线续局和导出 PGN。陪练提供三档难度、提示和悔棋。需要点击、拖动棋子时可开启内嵌 Activity。详见 [开局与配置说明](CHESS.md)。
+
 ## Features
 
 - Slash commands for music playback, queue control, volume, and daily fortune drawing.

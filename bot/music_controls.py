@@ -159,23 +159,46 @@ class MusicControls(commands.Cog):
             if player is not None:
                 await player.disconnect(guild)
 
+    @staticmethod
+    def _panel_status(vc, player):
+        if player.encryption_wait_since is not None and player.queue:
+            return "等待语音加密，曲目仍在队列", 0xE5B763
+        if not vc:
+            return "未连接语音", 0x84928F
+        if vc.is_paused():
+            return "已暂停", 0xE5B763
+        if vc.is_playing():
+            return "正在播放", 0x5FB59F
+        return "等待点歌", 0x84928F
+
+    @staticmethod
+    def _panel_text(text, limit):
+        clean = " ".join(text.split())
+        return discord.utils.escape_markdown(discord.utils.escape_mentions(clean))[:limit]
+
     def embed(self, player):
         guild = self.bot.get_guild(player.guild_id)
-        vc = guild.voice_client if guild else None
-        state = '未连接语音' if not vc else '已暂停' if vc.is_paused() else '正在播放' if vc.is_playing() else '等待点歌'
-        if player.encryption_wait_since is not None and player.queue:
-            state = '等待语音加密，曲目仍在队列'
-        embed = discord.Embed(title='🎵 Klee 音乐面板', description=state, colour=0xf29b45)
-        if player.current:
-            embed.add_field(name='歌曲', value=discord.utils.escape_markdown(player.current.title)[:256] or '未命名', inline=False)
-            embed.add_field(name='点歌人', value=discord.utils.escape_markdown(player.current.requester)[:128] or '未知')
-            embed.add_field(name='时长', value=player._format_duration(player.current.duration) or '未知')
-        embed.add_field(name='队列', value=str(len(player.queue)))
-        embed.add_field(name='音量', value=f'{round(player.volume * 100)}%')
-        embed.add_field(name='循环', value={'off':'关闭','one':'单曲','queue':'队列'}[player.repeat_mode])
-        mode = '常驻已开启，不自动退出' if str(player.guild_id) in self.stay else '空闲/暂停5分钟退出 · 无人1分钟退出'
-        embed.set_footer(text='同语音频道成员可操作 · '+mode+' · 听筒关闭')
-        return embed
+        status, colour = self._panel_status(guild.voice_client if guild else None, player)
+        lines = [status]
+        track = player.current
+        if track:
+            name = self._panel_text(track.title, 240) or "未命名曲目"
+            user = self._panel_text(track.requester, 100) or "未知"
+            duration = player._format_duration(track.duration) or "时长未知"
+            lines.extend([f"**{name}**", f"{duration}  ·  {user} 点播"])
+        elif not player.queue:
+            lines.append("加入语音频道后，用 `/播放` 点一首歌。")
+        card = discord.Embed(title="Kleebot  ·  音乐面板", description="\n".join(lines), colour=colour)
+        repeat = {"off": "关闭", "one": "单曲", "queue": "队列"}[player.repeat_mode]
+        card.add_field(name="队列", value=f"{len(player.queue)} 首")
+        card.add_field(name="音量", value=f"{round(player.volume * 100)}%")
+        card.add_field(name="循环", value=repeat)
+        if player.queue:
+            next_title = self._panel_text(player.queue[0].title, 180) or "未命名曲目"
+            card.add_field(name="下一首", value=next_title, inline=False)
+        mode = "常驻已开启" if str(player.guild_id) in self.stay else "空闲或暂停 5 分钟、无人 1 分钟后退出"
+        card.set_footer(text=f"同一语音频道可操作  ·  {mode}  ·  听筒关闭")
+        return card
 
     async def publish(self, player, channel):
         if getattr(getattr(channel, 'guild', None), 'id', None) != player.guild_id:

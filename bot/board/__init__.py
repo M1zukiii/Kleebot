@@ -1,0 +1,1 @@
+"""International chess for Kleebot."""

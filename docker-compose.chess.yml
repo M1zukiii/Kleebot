@@ -1,0 +1,8 @@
+# Optional host-loopback endpoint for the Discord Activity HTTPS proxy.
+services:
+  kleebot:
+    environment:
+      KLEE_CHESS_HOST: "0.0.0.0"
+      KLEE_CHESS_PORT: "8787"
+    ports:
+      - "127.0.0.1:8787:8787"

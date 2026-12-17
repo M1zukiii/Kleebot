@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10201e">
+  <title>棋间 · Kleebot</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/game.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4h5v5h4V4h4v5h4V4h5v10l-4 3 2 8H7l2-8-4-3zM5 27h22v3H5z"/></svg>棋间<span>KLEEBOT</span></div>
+      <span id="network" role="status">连接中</span>
+    </header>
+    <section id="loading"><h1>正在摆棋</h1><p id="explanation">正在连接 Discord 对局…</p><button id="retry" hidden>重新连接</button></section>
+    <div id="game" hidden>
+      <section class="table" aria-label="棋盘">
+        <div class="player" id="top"><span class="token"></span><strong></strong><small></small></div>
+        <div id="squares" aria-label="国际象棋"></div>
+        <div class="player" id="bottom"><span class="token"></span><strong></strong><small></small></div>
+      </section>
+      <aside>
+        <div id="intro">
+          <span id="round"></span>
+          <h1 id="turn" aria-live="polite"></h1>
+          <p id="note" aria-live="polite"></p>
+        </div>
+        <div id="actions">
+          <button id="hint"><svg viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0114 0c0 5-4 5-4 9zM10 21h4"/></svg>提示</button>
+          <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a7 7 0 017 7v2"/></svg>悔棋</button>
+          <button id="draw"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></svg><span>提和</span></button>
+          <button id="resign"><svg viewBox="0 0 24 24"><path d="M5 22V4q3-3 7-1t8 0v11q-4 2-8 0t-7 1"/></svg>认输</button>
+        </div>
+        <section class="record">
+          <h2>棋谱 <span id="count"></span></h2>
+          <div id="history" aria-label="双方棋谱"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="dialog"><h2 id="question"></h2><div id="options"></div><button id="back">取消</button></dialog>
+</body>
+</html>
