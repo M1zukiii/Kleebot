@@ -1,0 +1,10 @@
+{
+  "name": "kleebot-chess-activity",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild sdk-entry.js --bundle --format=esm --outfile=sdk.js --target=es2020 --minify --legal-comments=linked"
+  },
+  "dependencies": { "@discord/embedded-app-sdk": "2.5.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

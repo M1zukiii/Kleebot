@@ -1,0 +1,96 @@
+:root {
+  color-scheme: dark;
+  --paper: #f1f4e9;
+  --mint: #ace5c6;
+  --soft: #a1bdb3;
+  --line: #304742;
+  --width: min(63vw, 100dvh - 196px, 710px);
+  font-family: "Inter", "PingFang SC", "Microsoft Yahei", sans-serif;
+  color: var(--paper);
+  background: #10201e;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 18% 12%, #203a33, transparent 68%);
+}
+main { width: min(94vw, calc(var(--width) + 370px)); margin: auto; padding: max(env(safe-area-inset-top), 12px) 0 max(env(safe-area-inset-bottom), 10px) }
+header, .brand, .player, #actions, .record h2, #options { display: flex; align-items: center }
+header { justify-content: space-between; height: 54px; border-bottom: 1px solid var(--line); margin-bottom: 12px }
+.brand { gap: 10px; font-weight: 650; font-size: 20px; letter-spacing: .06em }
+.brand svg { width: 25px; fill: var(--mint) }
+.brand span { font: 600 11px/1.5 ui-monospace,monospace; letter-spacing: .18em; color: var(--soft) }
+#network { font-size: 12px; color: var(--soft) }
+#network::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 8px 1px 0; background: #f1c471 }
+#network.online::before { background: var(--mint) }
+#loading { text-align: center; padding: 22vh 6vw }
+#game { display: grid; grid-template-columns: var(--width) 1fr; align-items: stretch; gap: clamp(24px, 4vw, 52px) }
+.player { height: 50px; gap: 11px; font-size: 16px }
+.player strong { font-weight: 600 }
+.player small { color: var(--soft); font-size: 13px }
+.player.active::after { content: "走棋中"; margin-left: auto; color: var(--mint); font-size: 12px; font-weight: 600 }
+.token { display: inline-block; width: 17px; height: 17px; border: 2px solid #b2c6ba; background: #101b1c; border-radius: 50% }
+.white .token { background: #faf8e9; border-color: #faf8e9 }
+#squares { display: grid; grid-template-columns: repeat(8,1fr); grid-template-rows: repeat(8,1fr); width: 100%; aspect-ratio: 1; border-radius: 9px; overflow: hidden; touch-action: none; box-shadow: 0 12px 30px #02080635; user-select: none; -webkit-user-select: none }
+button { color: var(--paper); cursor: pointer; background: #233b35; border: 1px solid #415b51; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 500; min-height: 44px; padding: 0 14px }
+button:disabled { opacity: .45; cursor: default }
+@media (hover:hover) { button:not(.square):not(:disabled):hover { background: #345347 } }
+.square { background: #e3ead7; color: #36574c; border: 0; border-radius: 0; min-height: 0; padding: 0; position: relative; -webkit-tap-highlight-color: transparent; outline-offset: -4px }
+.square.dark { background: #719687; color: #f9f9df }
+.square.last { background: #f5e59c; color: #424b32 }
+.square.last.dark { background: #d7b967 }
+.square.selected { background: #ffda72; box-shadow: inset 0 0 0 3px #274d40 }
+.square[data-rank]::before,.square[data-file]::after { position: absolute; font: 700 clamp(9px,1.2vw,13px)/1 system-ui; z-index: 1 }
+.square[data-rank]::before { content: attr(data-rank); left: 4%; top: 4% }
+.square[data-file]::after { content: attr(data-file); right: 4%; bottom: 3% }
+.piece { display: block; position: absolute; width: 88%; height: 88%; inset: 6%; background: url(/pieces.png) no-repeat; background-size: 600% 200%; pointer-events: none }
+.check { box-shadow: inset 0 0 0 4px #962b17 }
+.target i { position: absolute; width: 29%; height: 29%; background: #21493f; border: 1px solid #fff9; border-radius: 50%; left: 35.5%; top: 35.5% }
+.target.occupied i { inset: 2%; width: 96%; height: 96%; border: 4px solid #174d41; background: transparent }
+.focus { outline: 4px dashed #143c32; outline-offset: -5px }
+.dragging .piece { opacity: .25 }
+.ghost { position: fixed; z-index: 5; transform: translate(-50%,-50%); pointer-events: none }
+aside { display: flex; flex-direction: column; padding: 50px 0; min-width: 0 }
+#round { color: var(--mint); font-size: 13px; font-weight: 600; letter-spacing: .04em }
+h1 { margin: 9px 0; font-size: clamp(22px, 3.1vw, 36px); line-height: 1.3; letter-spacing: .03em }
+p { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 0 0 16px; min-height: 24px }
+#actions, #options { gap: 8px }
+#actions button, #options button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; padding: 0 6px; font-weight: 600 }
+#actions svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+#hint:not(:disabled), #options button { color: #102f24; background: #ace5c6; border-color: #ace5c6 }
+#resign { background: transparent; color: #f0b6a7 }
+.record { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); flex: 1; display: flex; flex-direction: column }
+h2 { margin: 0 0 14px; font-size: 16px }
+.record h2 { justify-content: space-between }
+#count { color: var(--soft); font-size: 12px; font-weight: normal }
+#history { flex: 1 1 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #43645a transparent }
+#history > div { display: grid; grid-template-columns: 20% 40% 40%; font: 500 15px/2.4 ui-monospace,monospace; padding: 0 10px; border-radius: 6px }
+#history > div:nth-child(odd) { background: #ffffff08 }
+#history span:first-child { color: var(--soft) }
+#history .latest { color: var(--mint); font-weight: 750 }
+dialog { border: 1px solid #527060; background: #182f2b; color: var(--paper); border-radius: 18px; padding: 24px; width: min(330px,92vw) }
+dialog::backdrop { background: #081411a0 }
+#back { margin-top: 12px; width: 100%; background: transparent }
+@media (max-width: 790px) and (orientation: portrait), (max-width: 620px) {
+  main { width: min(94vw, 66dvh); padding-top: max(3px,env(safe-area-inset-top)) }
+  header { height: 45px; margin-bottom: 2px }
+  #game { display: block }
+  .player { height: 39px; font-size: 14px }
+  aside { padding: 14px 0 }
+  #intro { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between }
+  #round { order: 1; font-size: 12px }
+  h1 { margin: 0; font-size: 21px }
+  #note { order: 2; width: 100%; font-size: 13px; margin: 6px 0 10px }
+  .record { margin-top: 18px; padding-top: 12px }
+  #history { flex: none; max-height: 180px }
+}
+@media (min-width: 621px) and (max-height: 540px) {
+  :root { --width: min(55vw, 100dvh - 76px) }
+  header { display: none }
+  .player { height: 28px; font-size: 13px }
+  main { padding: 6px 0 }
+  aside { padding: 18px 0 }
+  .record { margin-top: 12px; padding-top: 10px }
+}
