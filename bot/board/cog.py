@@ -12,10 +12,12 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from ..arcade import ENABLED, HOME, Arcade, ArcadeError
 from .activity import Activity
 from .game import NAMES, Game, GameError
 from .panel import ChessItem, confirmation, destinations, panel, picture
 from .store import Store
+from .web import ChessAdapter
 
 log = logging.getLogger(__name__)
 Difficulty = Literal["轻松", "标准", "挑战"]
@@ -28,6 +30,7 @@ class ChessCog(commands.Cog):
         self.store = Store(directory)
         self.directory = directory
         self.activity = None
+        self.arcade = Arcade(directory, ChessAdapter(self))
         self._locks = [asyncio.Lock() for _ in range(128)]
         self._workers = asyncio.Semaphore(3)
 
@@ -39,11 +42,13 @@ class ChessCog(commands.Cog):
 
     async def cog_unload(self):
         self.bot.remove_dynamic_items(ChessItem)
+        await self.arcade.close()
         if self.activity:
             await self.activity.close()
 
     @commands.Cog.listener()
     async def on_ready(self):
+        self.arcade.restore()
         if self.activity or os.getenv("KLEE_CHESS_ACTIVITY", "").lower() not in ("1", "true", "yes"):
             return
         try:
@@ -55,6 +60,21 @@ class ChessCog(commands.Cog):
                 "Chess Activity could not start (%s). Native controls remain available. See CHESS.md.",
                 type(exc).__name__,
             )
+
+    @app_commands.command(name="游戏厅", description="打开 Klee 游戏厅，查看小游戏和开局方式")
+    async def lobby(self, interaction: discord.Interaction):
+        if not ENABLED:
+            await interaction.response.send_message(
+                "此机器人已关闭网页游戏。仍可用 /国象 在频道里下棋。", ephemeral=True
+            )
+            return
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="打开游戏厅", url=HOME))
+        await interaction.response.send_message(
+            "用 `/国象` 和 Klee 练习，或选择群友应战。开局后各自点「网页棋盘」，就能在同一盘棋上走子。",
+            view=view,
+            ephemeral=True,
+        )
 
     @app_commands.command(name="chess", description="和 Klee 练习国际象棋，或邀请一位群友应战")
     @app_commands.guild_only()
@@ -199,7 +219,17 @@ class ChessCog(commands.Cog):
         output = {"view": None, "attachments": [], "allowed_mentions": NO_PINGS}
         try:
             game = self.load(game_id, channel, actor, revision)
-            if verb == "select":
+            if verb == "web":
+                if game.status != "playing":
+                    raise GameError("请先开始一盘棋。")
+                link = await self.arcade.open(game.id, channel, actor)
+                view = discord.ui.View()
+                view.add_item(discord.ui.Button(label="进入我的棋盘", url=link))
+                output["view"] = view
+                text = (
+                    "这是你的专属座位，请勿转发链接。对手需要自己点「网页棋盘」。链接失效后可以重新领取。"
+                )
+            elif verb == "select":
                 game.require_turn(actor)
                 output["view"] = destinations(game, value)
                 output["attachments"] = [
@@ -229,6 +259,8 @@ class ChessCog(commands.Cog):
                     san = game.board.san(chess.Move.from_uci(note))
                     note = f"可以试试 **{note[:2]} → {note[2:4]}**（{san}）。先看看对方能怎么回应。"
                 text = f"{note}　[回到棋盘]({game.url})"
+        except ArcadeError:
+            text = "游戏厅暂时连不上，仍可通过原消息的菜单下棋。稍后再点「网页棋盘」即可。"
         except GameError as exc:
             text = str(exc)
         except Exception:
