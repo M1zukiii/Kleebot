@@ -8,6 +8,7 @@ import chess
 import discord
 from PIL import Image, ImageDraw, ImageFont
 
+from ..arcade import ENABLED
 from .game import INVITE_SECONDS, NAMES, PROMOTIONS, Game, GameError
 
 FRONTEND = Path(__file__).with_name("frontend")
@@ -130,8 +131,10 @@ def actions(game, activity=False):
             for sq in squares
         ]
         _select(view, game, "select", "选择棋子，再点落点", options)
+        if ENABLED:
+            _button(view, game, "web", "网页棋盘", discord.ButtonStyle.success, row=1)
         if activity:
-            _button(view, game, "open", "打开棋盘", discord.ButtonStyle.success, row=1)
+            _button(view, game, "open", "内嵌棋盘", discord.ButtonStyle.primary, row=2 if ENABLED else 1)
         if game.black:
             _button(view, game, "draw", "回应和棋" if game.draw_by else "提和", row=1)
         else:
@@ -230,5 +233,7 @@ def panel(game, activity=False):
             if game.black
             else "不计分 · 不限时  /  慢慢想，随时可以点提示"
         )
+        if ENABLED and game.status == "playing":
+            card.set_footer(text="不计分 · 不限时  /  点「网页棋盘」会同步棋局，链接仅自己可见")
         files.append(picture(game))
     return card, files, actions(game, activity)

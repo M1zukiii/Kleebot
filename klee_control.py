@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 import tkinter as tk
 from tkinter import messagebox
 
@@ -62,13 +63,22 @@ class Panel:
         self.start_button.pack(side='left', padx=8)
         self.stop_button = tk.Button(row, text='关闭 Klee', command=lambda: self.action('stop'), width=15, font=('Microsoft YaHei UI', 11), bg='#e6e2d9', fg='#403e39', relief='flat', pady=9)
         self.stop_button.pack(side='left', padx=8)
-        tk.Button(window, text='填写配置 / 密钥', command=self.configure, font=('Microsoft YaHei UI', 9), relief='flat', bg='#f5f3ee', fg='#716c65').pack(pady=(12, 0))
+        shortcuts = tk.Frame(window, bg='#f5f3ee')
+        shortcuts.pack(pady=(12, 0))
+        for label, action in (('填写配置 / 密钥', self.configure), ('打开游戏厅', self.arcade)):
+            tk.Button(shortcuts, text=label, command=action, font=('Microsoft YaHei UI', 9),
+                      relief='flat', bg='#f5f3ee', fg='#426453').pack(side='left', padx=9)
         tk.Label(window, text='关闭这个窗口，Klee 仍会在后台运行。', font=('Microsoft YaHei UI', 9), fg='#817b73', bg='#f5f3ee').pack(pady=(19, 0))
         window.after(50, self.tick)
 
     def post(self, kind, value):
         with self.event_lock:
             self.events.append((kind, value))
+
+    def arcade(self):
+        from bot.arcade import HOME
+        if not webbrowser.open(HOME):
+            messagebox.showinfo('Klee 游戏厅', '请用浏览器打开 ' + HOME, parent=self.window)
 
     def configure(self):
         path = ROOT / '.env.local'
