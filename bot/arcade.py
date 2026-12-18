@@ -121,15 +121,29 @@ class Arcade:
             raise ArcadeError()
         return result
 
-    async def open(self, game, channel, actor):
+    async def open(self, game, channel, actor) -> str:
+        link, _ = await self._issue(game, channel, actor, activity=False)
+        return link
+
+    async def open_activity(self, game, channel, actor) -> tuple[str, str]:
+        """Issue one web fallback and a single-use Discord launch code for the same seat."""
+        return await self._issue(game, channel, actor, activity=True)
+
+    async def _issue(self, game, channel, actor, *, activity) -> tuple[str, str]:
         if not ENABLED:
             raise ArcadeError()
         self.restore()
         async with self._lock:
             seat = Seat(game, channel, actor, secrets.token_hex(32), int(time.time()) + 7200)
             view = await self.adapter.snapshot(seat, 0)
+            payload = {"game": self.adapter.kind, "snapshot": view}
+            if activity:
+                payload["activity"] = True
             try:
-                await self._send(seat, {"game": self.adapter.kind, "snapshot": view})
+                result = await self._send(seat, payload)
+                code = result.get("code") if activity else ""
+                if activity and (not isinstance(code, str) or not re.fullmatch("[a-f0-9]{16}", code)):
+                    raise ArcadeError()
             except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
                 raise ArcadeError() from exc
             with closing(self._db()) as db, db:
@@ -138,7 +152,7 @@ class Arcade:
                     (self.adapter.kind, game, channel, actor, seat.key, seat.expires),
                 )
             self._launch(seat, view["revision"])
-            return seat.url(self.adapter.kind)
+            return seat.url(self.adapter.kind), code
 
     async def _handle(self, seat, cmd):
         if (
