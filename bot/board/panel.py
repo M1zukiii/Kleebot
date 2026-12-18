@@ -112,7 +112,17 @@ def _select(view, game, verb, title, options, row=0):
     )
 
 
-def actions(game, activity=False):
+def activity_invite(game, app_id, code, web_url):
+    """Return only as an ephemeral response. No player ticket in the Activity URL."""
+    view = discord.ui.View(timeout=180)
+    url = f"https://discord.com/activities/{app_id}?custom_id=klee-{code}"
+    view.add_item(discord.ui.Button(label="进入对局", url=url))
+    _button(view, game, "launch", "频道内启动", discord.ButtonStyle.primary)
+    view.add_item(discord.ui.Button(label="网页棋盘", url=web_url))
+    return view
+
+
+def actions(game, activity=False, hosted=False):
     view = discord.ui.View(timeout=None)
     if game.status == "invited":
         _button(view, game, "accept", "应战", discord.ButtonStyle.success)
@@ -131,7 +141,10 @@ def actions(game, activity=False):
             for sq in squares
         ]
         _select(view, game, "select", "选择棋子，再点落点", options)
-        if ENABLED:
+        if ENABLED and hosted:
+            _button(view, game, "mini", "小活动", discord.ButtonStyle.success, row=1)
+            _button(view, game, "web", "网页棋盘", row=2)
+        elif ENABLED:
             _button(view, game, "web", "网页棋盘", discord.ButtonStyle.success, row=1)
         if activity:
             _button(view, game, "open", "内嵌棋盘", discord.ButtonStyle.primary, row=2 if ENABLED else 1)
@@ -195,7 +208,7 @@ def confirmation(game, actor, action):
     return view
 
 
-def panel(game, activity=False):
+def panel(game, activity=False, hosted=False):
     """Build a fresh embed for both sends and edits, without triggering extra mentions."""
     black = f"<@{game.black}>" if game.black else f"Klee · {game.level}"
     players = f"白　<@{game.white}>　 **vs**　黑　{black}"
@@ -233,7 +246,9 @@ def panel(game, activity=False):
             if game.black
             else "不计分 · 不限时  /  慢慢想，随时可以点提示"
         )
-        if ENABLED and game.status == "playing":
+        if ENABLED and hosted and game.status == "playing":
+            card.set_footer(text="不计分 · 不限时  /  各自点「小活动」，在 Discord 里下棋")
+        elif ENABLED and game.status == "playing":
             card.set_footer(text="不计分 · 不限时  /  点「网页棋盘」会同步棋局，链接仅自己可见")
         files.append(picture(game))
-    return card, files, actions(game, activity)
+    return card, files, actions(game, activity, hosted)

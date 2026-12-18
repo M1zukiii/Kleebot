@@ -8,7 +8,7 @@ Windows 一键安装：下载并完整解压源码后，双击 `install-windows.
 
 ## Klee 游戏厅与国际象棋
 
-用 `/国象` 或 `/chess` 和 Klee 练习，选一位群友就能发起邀请。在 Discord 消息里选子、点落点即可下棋，支持断线续局和导出 PGN。陪练提供三档难度、提示和悔棋。点「网页棋盘」可以直接点选和拖动棋子。用 `/游戏厅` 或打开 [Klee 游戏厅](https://klee-arcade.m1zukiii.chatgpt.site) 可单独练习。详见 [开局与配置说明](CHESS.md)。
+用 `/国象` 或 `/chess` 和 Klee 练习，选一位群友就能发起邀请。在 Discord 消息里选子、点落点即可下棋，支持断线续局和导出 PGN。陪练提供三档难度、提示和悔棋。启用 Discord 小活动后，`/游戏厅` 直接在客户端启动，已经开局的玩家各自点「小活动」进入自己的棋盘。使用固定网址，重启无需改映射。也可以点「网页棋盘」同步对局，或打开 [Klee 游戏厅](https://klee-arcade.m1zukiii.chatgpt.site) 单独练习。详见 [开局与配置说明](CHESS.md)。
 
 ## Features
 
